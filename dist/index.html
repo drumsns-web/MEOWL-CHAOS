@@ -1,0 +1,240 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#0a3440"><title>MEOWL CHAOS v4.20.0 | ミャウル・カオス</title><meta name="description" content="プールでいたずら、草原で自由飛行。ミャウルと空を飛んで、川で魚をつかまえよう。"><link rel="stylesheet" href="style.css?v=4.20.0"><script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/"}}</script></head><body>
+<main id="game">
+<div id="scene" aria-label="3Dリゾートのゲーム画面"></div>
+<div class="vignette"></div>
+<header class="top">
+  <div class="brand"><div class="brand-title">MEOWL<span>CHAOS</span><i>!</i></div><div class="stage">STAGE 01 <b>POOL PARTY</b> <span id="renderMode">3D</span></div></div>
+  <div class="timer" id="timerBox"><span>残り時間</span><strong id="timer">1:30</strong></div>
+  <div class="top-actions"><button class="square" id="shipWeather" title="天気を切り替える">天気　おまかせ</button><button class="square" id="shipRoom">船室へ</button><button class="square" id="openMarket" aria-label="村の市場を開く">市場 <kbd id="marketKey">K</kbd></button><button class="square" id="langSwitch" aria-pressed="false">英会話 OFF</button><button class="square" id="learnBook" title="英会話と特典" aria-label="学習帳と特典">学習帳</button><button class="square camera" id="cameraMode" aria-label="カメラ切替" title="近接視点">近</button><button class="square" id="sound" aria-label="サウンド切り替え" title="サウンド">♪</button><button class="square" id="pause" aria-label="一時停止">Ⅱ</button></div>
+</header>
+<section class="score-panel glass"><div class="score-label">CHAOS SCORE</div><div class="score"><span id="score">0</span><small> pts</small></div><div class="best">BEST <span id="best">0</span></div><div class="heat-title"><span>警戒度</span><span id="heatText">平穏</span></div><div class="heat"><i id="heatBar"></i></div><div class="flight-title"><span>翼のスタミナ</span><span id="flightText">準備OK</span></div><div class="flight"><i id="flightBar"></i></div><div class="combo" id="combo"></div><div class="combo-line"><i id="comboBar"></i></div></section>
+<aside class="missions glass" id="missions"><div class="mission-head"><span>いたずらミッション</span><b id="doneCount">0/4</b></div><div id="missionList"></div><div class="ring-count"><span>飛行リング</span><b id="ringCount">0/12</b></div><div class="goal"><span>目標スコア</span><b>1,600</b></div><div class="progress"><i id="goalBar"></i></div></aside>
+<div class="radar"><canvas id="map" width="280" height="280" aria-label="周辺マップ"></canvas><span id="area">プールサイド</span></div>
+<section id="skyUI" aria-label="自由飛行">
+ <aside id="patrolRadio" class="glass" hidden aria-label="警察無線">
+  <div><b>警察無線</b> <strong id="patrolSite"></strong> <time id="patrolTime"></time></div>
+  <div><span id="patrolArrow" aria-hidden="true">↑</span><span id="patrolRange"></span><span id="patrolHeight"></span></div>
+ </aside>
+ <div class="skyStats glass"><div id="jpLocation" hidden></div><div class="skyName"><i></i><b id="skyPlace">花の丘</b></div>
+  <div class="meters"><div>高度<strong id="skyHeight">48</strong><span id="heightUnit">m</span></div><div>速度<strong id="skySpeed">0</strong><span id="speedUnit">km/h</span></div></div>
+  <div class="skyTrip"><span id="tripLabel">飛行距離</span><b id="skyDist">0 m</b></div>
+  <div id="flightETA" hidden><span id="etaLabel">到着予定</span><time id="etaClock"></time><span id="etaLeft"></span></div>
+  <div id="skyCompass" hidden><span id="sunGuide"></span><span id="moonGuide"></span></div>
+  <div id="shipGuide" hidden></div>
+  <button type="button" id="wingWard" hidden><span id="wardText"></span><kbd id="wardKey">2</kbd></button>
+  <button id="skyTravel"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M2 20Q12 15 22 20M7 10l5-6 5 6M12 4v10"/><path d="M20 4v4m-2-2h4M4 11v3m-1.5-1.5h3" stroke-width="1.3"/></svg><span id="skyDestination">宇宙へ</span><kbd id="skyKey" aria-hidden="true">T</kbd></button>
+  <div class="lightBar"><button id="timeOfDay" aria-label="時間帯を切り替える">昼</button><button id="lantern" aria-label="ランタン" hidden>灯り ON</button></div>
+  <button id="hangar" type="button" hidden>格納庫 <kbd id="hangarKey">1</kbd></button>
+  <button id="skiBtn" type="button" hidden><span id="skiText">スキーを履く</span><kbd id="skiKey">3</kbd></button>
+  <button id="boatBtn" type="button" hidden><span id="boatText">ボートに乗る</span><kbd id="boatKey">4</kbd></button>
+  <button id="boatTurn" type="button" hidden><span id="boatTurnText">上流を向く</span><kbd id="boatTurnKey">5</kbd></button>
+ </div>
+ <div class="skyAtlas">
+  <button id="openAtlas" aria-label="全体地図と空の配達を開く"><canvas id="skyMap" width="336" height="252" aria-label="周辺地図　上が北、黄土色の線が街道、白い点が魚のいる場所、青緑の上向きマークが上昇気流"></canvas><span>地図・配達 <kbd id="atlasKey">J</kbd></span><small id="atlasRoute" hidden></small></button>
+   <div class="skyCatch"><svg viewBox="0 0 34 22" width="25" fill="currentColor" aria-hidden="true"><path d="M10 9Q21 -4 33 11Q22 25 10 13L1 20V2Z"/><circle cx="25" cy="10" r="2" fill="#123449"/></svg><b id="fishN">0</b>匹<button id="toRiver" aria-label="川へ案内 R">川へ</button></div>
+   <button id="dockShip">目的地を選ぶ</button>
+   <button type="button" id="boostLimit" aria-label="加速の上限を切り替える"><span>加速上限</span><b id="machLimit">M3</b></button>
+   <button type="button" id="speedLock" aria-pressed="false"><span>速度固定</span><b id="lockValue">OFF</b></button>
+   <button type="button" id="hyperCruise" role="switch" aria-checked="false">超高速巡航 <kbd id="hyperKey" aria-hidden="true">6</kbd><span id="hyperState" aria-hidden="true">OFF</span></button>
+   <button id="landHere" hidden>ここに着陸</button>
+ </div>
+ <div id="villageButtons"><button id="returnNest" hidden><span id="returnLabel">巣に戻る</span><kbd id="returnKey" aria-hidden="true">B</kbd></button><button id="toHome">家へ</button><button id="nestGo">巣を作る</button><button id="letGo" hidden>魚を放す</button></div>
+ <div class="skyButtons"><button id="seasonBtn" title="季節を変える">春　南東風</button><button id="cruise" title="自動前進 F">自動前進</button></div>
+</section>
+<canvas id="contactView" width="320" height="300" aria-label="接近レーダー" hidden></canvas>
+<div id="lifeRow" hidden role="img" aria-label="ミャウルの体力"><i>♥</i><i>♥</i><i>♥</i><i>♥</i><i>♥</i></div>
+<div id="aidHud" hidden>
+  <section><b id="aidAlert"></b><strong id="aidTitle" role="status"></strong><span id="aidDetail"></span><progress id="aidProgress" max="1" hidden></progress><small id="aidKeys"></small></section>
+  <nav><button id="aidCourse"></button><button id="aidSwitch"></button><button id="aidAction"></button></nav>
+</div>
+<div id="aidTarget" hidden></div>
+<div id="prizeChoice" hidden class="glass"><button id="prizeDeliver"></button><button id="prizeOwn"></button></div>
+<div id="prizeHud" hidden>
+ <section class="glass"><b id="prizeName"></b><span id="prizeSpeed"></span><strong id="prizeGoal"></strong><small id="prizeWing"></small></section>
+ <nav><button id="prizeGuide"></button><button id="prizeHold"></button><button id="prizeBack"></button></nav>
+ <small id="prizeControls" class="glass"></small>
+</div>
+<div id="raidPanel" hidden>
+ <div id="raidStatus" hidden></div>
+ <div class="raidControls"><button id="raidToggle">海賊戦 7</button><button id="gunDeck" hidden>銃座へ 8</button><button id="gunBack" hidden>船室へ 9</button><button id="gunFire" hidden>連射 E</button></div>
+</div><div id="gunSight" hidden aria-hidden="true"></div>
+<button id="recenter" hidden>背後に戻す</button><div id="toast"  class="toast"></div><div id="prompt" class="prompt"></div><div id="arrival" role="status" aria-live="polite" hidden><b></b><small></small></div><div id="floating"></div>
+<div id="pilotGauge" hidden aria-hidden="true">
+ <svg viewBox="-40 -40 80 80" fill="none" stroke="currentColor" stroke-width="1.6">
+  <circle r="38" fill="#092c41" fill-opacity=".71" stroke-opacity=".7"/>
+  <path d="M-35 0h9M35 0h-9M0-35v9M0 35v-9" stroke-linecap="round"/>
+  <circle r="20" stroke-width="1" stroke-dasharray="2 4" opacity=".58"/>
+  <circle r="5" fill="none"/><line stroke="#ffe195" stroke-width="3"/>
+  <circle id="pilotDot" r="5.5" fill="#ffce57" stroke="#fffae2"/>
+ </svg>
+ <span></span>
+</div>
+<div class="bottom-left"><div class="tip glass"><span class="tip-icon">✦</span><span id="tip">アイテムに近づいていたずら！</span></div><div class="keys"><kbd>W A S D</kbd> 移動 <kbd>Space</kbd> ジャンプ・飛行 <kbd>E</kbd> いたずら <kbd>Shift</kbd> ダッシュ <kbd>V</kbd> 視点切替</div><div id="joystick"><div id="stick"></div></div></div>
+<div class="action-controls"><button id="dive" class="action" data-act="dive" aria-label="急降下"><span>⇊</span><small>急降下</small></button><button id="down" class="action" data-act="down" aria-label="下降"><span>↓</span><small>下降</small></button><button class="action dash" data-act="dash" aria-label="ダッシュ"><span>⚡</span><small>ダッシュ</small></button><button class="action jump" data-act="jump" aria-label="ジャンプ・長押しで羽ばたく"><span>↑</span><small>ジャンプ</small></button><button class="action prank" data-act="prank" aria-label="いたずら"><span>✦</span><small>いたずら</small></button></div>
+<div id="overlay" class="overlay"><div class="intro" id="intro"><div class="intro-tag"><i>✦</i> ミャウル・カオス <i>✦</i></div><h1><span>MEOWL</span><br><em>CHAOS<i>!</i></em></h1><div id="looks" role="group" aria-label="ミャウルの姿を選択"><button data-look="anime" aria-pressed="true">アニメ</button><button data-look="real" aria-pressed="false">リアル</button></div><div class="views" role="group" aria-label="視点を選択"><button data-view="0">近接</button><button data-view="1">三人称</button><button data-view="2">俯瞰</button><button data-view="3">一人称</button></div><button id="play" class="primary mode" disabled><b>いたずら</b><small>90秒で1,600点</small><span>▶</span></button>
+<button id="soar" class="primary mode" disabled><b>自由飛行</b><small>英会話 OFF ・ 日本語で暮らす</small><span>▶</span></button><button id="stroll" class="primary mode" disabled><b>空の散歩</b><small>飛行船 4機＋拿捕船 ・ 学習なし</small><span>▶</span></button><button id="japan" class="primary mode" disabled><b>日本の空</b><small>実寸マップ ・ 試遊版</small><span>▶</span></button><button id="study" class="primary mode" disabled><b>英会話 ON</b><small>自由飛行 ＋ 村人と英会話</small><span>▶</span></button><p class="loading" id="loading">ミャウルを読み込み中…</p><div class="intro-footer"><span>v4.20.0</span><button type="button" id="configureKeys">キー設定</button><button id="titleWing" type="button" title="飛行音と羽音を調整" hidden>飛行音</button><button id="titleSound" type="button" aria-pressed="true">効果音 ON</button><span>BEST <b id="introBest">0</b></span></div></div></div>
+<dialog id="market" aria-labelledby="mcTitle">
+ <header><h2 id="mcTitle"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#ffe8a4" d="M4 11h24v17H4z"/><path fill="#397871" d="M9 16h7v12H9zm10 0h6v6h-6z"/><path fill="#fc8368" d="M5 3h22l4 8q0 7-7 3-4 4-8 0-4 4-8 0-7 4-7-3z"/><path fill="#fff4c5" d="M11 3h4v10q-4 4-7 1zm8 0h4l2 11q-4 3-6 0z"/></svg>村の市場</h2>
+  <div class="mc-balance">財布 <b id="mcCash"></b></div>
+  <button type="button" data-m="close" aria-label="市場を閉じる" id="closeMarket">×</button></header>
+ <nav aria-label="市場のメニュー"><button data-m="tab" data-index="0">おつかい</button><button data-m="tab" data-index="3">仕事</button><button data-m="tab" data-index="1">株式投資</button><button data-m="tab" data-index="2">村づくり</button></nav>
+ <div id="mcSaved" role="alert" hidden>このブラウザでは記録を保存できません</div>
+ <div id="mcBody"></div>
+</dialog>
+<dialog id="worldMap" aria-labelledby="atlasHeading">
+ <header><h2 id="atlasHeading">空の旅マップ</h2><span id="atlasExtent">北が上</span><button id="closeAtlas" aria-label="地図を閉じる">×</button></header>
+ <div class="atlasBody">
+  <div class="atlasLeft">
+   <div class="atlasZoom" role="group" aria-label="地図の表示範囲">
+    <button id="atlasOut" aria-label="地図を縮小">−</button><output id="atlasRatio"></output><button id="atlasIn" aria-label="地図を拡大">＋</button>
+    <small>ホイール・ピンチで拡大　ドラッグで移動</small>
+    <button id="atlasAll">全域</button><button id="atlasHere">現在地</button>
+   </div>
+   <div id="atlasBoard"><canvas width="960" height="720" id="atlasChart"></canvas><div id="atlasPins"></div><i id="mapPin" hidden></i><span id="atlasScale"></span></div>
+   <div id="navHint" hidden></div>
+   <div class="atlasLegend"><span>▲ 現在地</span><span>━ 街道</span><button id="mapGround" hidden>地上の巣</button><button id="mapShip" hidden>飛行船</button><span>◆ 配達先</span><button id="stopAtlas">案内を止める</button></div>
+  </div>
+  <div class="atlasInfo">
+   <div class="atlasSpot"><div><b id="spotName"></b><small id="spotRange"></small></div><button id="goSpot">ここへ飛ぶ</button></div>
+    <div class="riverTrip">
+     <select id="riverStart" aria-label="川下りの乗り場"></select>
+     <button id="boatSpot" type="button"><svg viewBox="0 0 24 20" width="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 8h20l-4 6H6zM5 3l13 12M19 3L6 15M2 17q2 2 5 0 2-2 5 0t5 0 5 0"/></svg>川下り</button>
+    </div>
+    <section id="portPanel" hidden>
+     <button id="trySpot" hidden>この上空から試す</button>
+     <button id="landSpot" hidden>選んだ場所に着陸</button>
+     <button id="skiSpot" hidden>山頂からスキー</button>
+     <h3 id="portHeading">着陸場一覧</h3><div id="portList"></div>
+     <p id="courseHelp"></p><button id="cancelCourse" hidden>自動運転を中止</button>
+    </section>
+   <div id="mailPanel">
+    <h3><svg aria-hidden="true" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="22" height="16" rx="3"/><path d="m2 3 10 8L22 3"/></svg> 空の配達 <small id="mailCount"></small></h3>
+    <div id="mailChoices"></div>
+    <div id="mailDetails" aria-live="polite"></div>
+    <div class="mailActions"><button id="mailGo"></button><button id="mailCancel">依頼をやめる</button></div>
+   </div>
+   <div class="atlasBook"><b id="stampTotal"></b><div id="stamps"></div></div>
+  </div>
+ </div>
+</dialog>
+<dialog id="lesson" aria-label="村人と英会話">
+ <header><div><strong>村人と英会話</strong><small id="feathers"></small></div>
+ <button id="villagers" aria-controls="directory">村人名簿</button><button id="rewards">特典を選ぶ</button><button id="leaveLesson" aria-label="ゲームに戻る">×</button></header>
+ <div id="lessonBody"><button id="endEnglish">英会話を OFF にして日本語で遊ぶ</button>
+ <p id="saveNote" hidden>このブラウザでは進み具合を保存できません。</p>
+ <section id="directory" hidden aria-labelledby="villageHeading">
+  <h2 id="villageHeading"><span id="villageHeadingText">村人名簿</span> <small id="villageProgress"></small></h2>
+  <p id="visitHint"></p>
+  <div id="villagerList"></div>
+ </section>
+ <section id="coursePicker" aria-labelledby="courseHeading" hidden>
+  <h2 id="courseHeading">レベルをえらぼう</h2>
+  <button id="resumeCourse" hidden></button>
+  <div id="courses">
+   <button type="button"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 23C4 25 3 17 3 13C11 12 16 15 13 23Z" fill="#82c953"/><path d="M17 17C14 8 22 5 30 5C31 14 26 19 17 17Z" fill="#37ac74"/><path d="M8 18Q16 22 16 29Q15 17 24 11M10 29H22" fill="none"/></svg><strong></strong><b></b><small></small><progress aria-hidden="true"></progress><span></span></button>
+   <button type="button"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8Q9 5 16 10Q23 5 30 8V27Q23 24 16 28Q9 24 2 27Z" fill="#48b6d6"/><path d="M4 5Q11 4 16 8Q21 4 28 5V23Q21 22 16 26Q11 22 4 23Z" fill="#fffef6"/><path d="M16 8V25M8 11L12 12M8 16L12 17M20 12L24 11M20 17L24 16" fill="none"/></svg><strong></strong><b></b><small></small><progress aria-hidden="true"></progress><span></span></button>
+   <button type="button"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 14L30 3L22 29L14 21L9 25L10 18Z" fill="#fff9dd"/><path d="M9 25L10 18L30 3L14 21Z" fill="#f49d54"/><path d="M14 21L22 29L30 3Z" fill="#ffd768"/></svg><strong></strong><b></b><small></small><progress aria-hidden="true"></progress><span></span></button>
+   <button type="button"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15V23Q16 30 25 23V15" fill="#9872df"/><path d="M1 12L16 5L31 12L16 19Z" fill="#be9cf7"/><path d="M16 12L28 16V23" fill="none"/><circle cx="28" cy="24" r="2.2" fill="#ffce61"/></svg><strong></strong><b></b><small></small><progress aria-hidden="true"></progress><span></span></button>
+  </div>
+  <p>レベルはいつでも変えられます。英検の級は目安です。</p>
+ </section>
+ <section id="lessonMain" hidden>
+  <div class="courseHeader"><strong id="courseName"></strong><button id="changeCourse">レベル変更</button></div>
+  <div id="workTitle" hidden><strong></strong><small></small></div>
+  <div class="course"><select id="level" aria-label="英検の級の目安"></select><select id="situation" aria-label="会話の場面"></select></div>
+  <div id="practice" role="group" aria-label="練習方法"></div>
+  <div class="lessonVoices">
+   <label>村人の声<select id="askVoice"></select></label>
+   <label>返事の声<select id="replyVoice"></select></label>
+   <label><input id="autoRead" type="checkbox" checked>自動で読む</label>
+  </div>
+  <div class="quote"><strong id="speaker"></strong>
+   <p id="questionText" lang="en"></p><p id="jpText" hidden></p>
+   <div class="plays"><button id="listenAgain">▶ 聞く</button><button id="slower">ゆっくり</button><button id="meaning">日本語ヒント</button></div>
+   <small id="voiceNote" role="status"></small>
+  </div>
+  <h3 id="taskLabel"></h3>
+  <div id="replies"></div>
+  <section id="assembly" hidden>
+   <p id="targetMeaning"></p><div id="picked" lang="en" aria-label="選んだ語"></div>
+   <div id="wordBank" lang="en"></div><div class="plays"><button id="resetWords">やり直す</button><button id="checkWords">答え合わせ</button></div>
+  </section>
+  <section id="afterReply" hidden><p lang="en" id="answerText"></p><p id="answerJP"></p><button id="sayAnswer">▶ 返事を聞く</button></section>
+  <p id="feedback" role="status"></p><button id="nextLine">次の会話へ</button>
+ </section>
+ <section id="perks" hidden><h3>ことばの羽で広がる遊び</h3>
+  <p>初めて正解した問題ごとに1枚。どの練習方法でも集められます。使いたい特典を選んでオンにしよう。</p>
+  <div id="abilityList"></div><div id="travelBox" hidden><select id="destinations" aria-label="訪れた家"></select><button id="windTrip">庭へ移動</button></div>
+ </section>
+ </div>
+</dialog>
+<button id="steerShip" hidden>コックピットへ</button><button id="flip" hidden>↻ 宙返り <kbd>Z</kbd></button>
+<div id="porthole" aria-hidden="true"></div>
+<div id="cabinBar"><button id="helm" hidden>コックピットへ <kbd aria-hidden="true">Z</kbd></button><button id="viewWindow"><span>窓の外を見る</span> <kbd aria-hidden="true">N</kbd></button><button id="cabinTime">昼</button></div>
+<dialog id="nestMenu" aria-labelledby="nestTitle">
+<div id="nestBody"></div>
+</dialog>
+<dialog id="wingSettings" aria-labelledby="wingTitle">
+ <header><h2 id="wingTitle">飛行船の音</h2><button id="wingMaster" aria-label="ゲーム全体の効果音"></button></header>
+ <p>飛行音と放送の声を個別に調整できます。警告音とジェット起動音の音量は変わりません。</p>
+ <label for="jetLevel">飛行中のエンジン音 <output id="jetValue" for="jetLevel"></output></label>
+ <input type="range" min="0" max="100" step="1" id="jetLevel">
+ <div class="wingTests">
+  <button data-jet="in" aria-pressed="false">船内で試聴</button>
+  <button data-jet="out" aria-pressed="false">船外で試聴</button>
+ </div>
+ <label for="paLevel">放送の声 <output id="paValue" for="paLevel"></output></label>
+ <input type="range" min="0" max="100" step="1" id="paLevel">
+ <div class="wingTests">
+  <button data-jet="in" data-voice="autopilotVoice" aria-pressed="false">船内放送を試聴</button>
+  <button data-jet="out" data-voice="autopilotDeck" aria-pressed="false">デッキで試聴</button>
+ </div>
+ <label for="wingLevel">翼の音量 <output id="wingValue" for="wingLevel"></output></label>
+ <input type="range" min="0" max="100" step="1" id="wingLevel">
+ <div class="wingTests">
+  <button data-wing="-1" aria-pressed="false">左だけ</button>
+  <button data-wing="0" aria-pressed="false">両翼を試聴</button>
+  <button data-wing="1" aria-pressed="false">右だけ</button>
+ </div>
+ <small>もう一度押すと停止します。音量は自動で保存されます。</small>
+ <button id="wingDone">閉じる</button>
+</dialog>
+<dialog id="keySettings" aria-labelledby="configHeading">
+ <h2 id="configHeading">キー設定</h2><p aria-live="polite"></p>
+ <button type="button" id="flipCamera" role="switch" aria-label="宙返りにカメラが追従" aria-checked="false"><span>宙返りにカメラが追従<small>ON で景色も一回転します。一人称にも反映されます。</small></span><b>OFF</b></button>
+ <section id="pilotOptions" hidden>
+  <button type="button" id="pilotToggle" role="switch" aria-checked="false" aria-label="マウスで操縦" aria-describedby="pilotHelp">
+   <svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><rect x="7" y="3" width="18" height="26" rx="9"/><path d="M7 13h18M16 4v5M2 13v6M30 13v6"/><circle cx="16" cy="20" r="3" fill="currentColor"/></svg>
+   <span>マウスで操縦<small id="pilotHelp">飛行中は左右で旋回、前後で上昇・下降</small></span>
+   <b>OFF</b>
+  </button>
+  <div class="pilot-adjust">
+   <div id="flightSettings" class="axis-panel" hidden>
+    <div class="pilot-ranges">
+     <div class="axis-gain">
+      <label for="pilotSensitivity">操縦の上下感度</label><output for="pilotSensitivity"></output>
+      <input id="pilotSensitivity" data-setting="liftPct" type="range" min="25" max="300" step="5" aria-describedby="axisHelp">
+     </div>
+     <div class="axis-gain">
+      <label for="pilotAngle">最大飛行角度</label><output for="pilotAngle"></output>
+      <input id="pilotAngle" data-setting="maxPitch" data-unit="°" type="range" min="20" max="85" step="5" aria-describedby="axisHelp">
+     </div>
+    </div>
+    <label>前に押すと<select id="pilotInvert"><option value="up">上昇</option><option value="down">下降（上下反転）</option></select></label>
+    <label>停止時<select id="pilotHold"><option value="pitch">上下の角度を保つ</option><option value="stay">上下・左右を保つ</option><option value="center">中央に戻す</option></select></label>
+   </div>
+   <div id="lookSettings" class="axis-panel">
+    <div class="axis-gain">
+     <label for="lookSensitivity">見回しの上下感度</label><output for="lookSensitivity"></output>
+     <input id="lookSensitivity" data-setting="lookPct" type="range" min="25" max="300" step="5" aria-describedby="axisHelp">
+    </div>
+    <label>前に押すと<select id="lookInvert"><option value="up">上を見る</option><option value="down">下を見る（上下反転）</option></select></label>
+    <label>上下の範囲<select id="lookRange"><option value="wide">広め</option><option value="standard">従来</option></select></label>
+   </div>
+  </div>
+  <small id="axisHelp">100%が従来の感度です。数値を上げると、少ない動きで大きく反応します。</small>
+ </section>
+ <div class="bind-list"></div>
+ <div class="keyActions"><button class="restore">標準に戻す</button><button class="cancel">キャンセル</button><button class="save">保存</button></div>
+</dialog></main><script type="module" src="./boot.js?v=4.20.0"></script>
+</body></html>
