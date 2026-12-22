@@ -527,7 +527,17 @@ function portChart(game,selected){
   const controls=matchMedia('(pointer:coarse)').matches?'加速を長押し、速度固定で維持。上昇・下降で高度を調整。':
     keyName('ShiftLeft')+' 長押しで加速、'+keyName('Digit5')+' で上限変更、'+keyName('KeyF')+' で速度固定。'+keyName('Space')+' / '+keyName('KeyC')+' で高度を調整。';
   set('courseHelp',(ship?'自動運転中は '+controls+'前後移動・旋回で解除。':'移動操作で自動飛行を解除できます。')+
-    (japan?'街並みや田畑はイメージです。':ship?'斜面では脚が自動で伸びます。':''));
+    (japan?(game.world.imagery?'実景は飛行画面に反映されます。建物の高さには推定値を含みます。':'軽量3Dでは内蔵の地形と建物を表示します。'):ship?'斜面では脚が自動で伸びます。':''));
+  const link=$('aerialSwitch'),photos=game.world.imagery;
+  link.hidden=!photos;
+  if(photos){
+    const label=()=>{
+     link.textContent=photos.online?'実景 ON':'実景 OFF';
+     link.setAttribute('aria-pressed',String(photos.online));
+    };
+    label();
+    link.onclick=()=>{photos.reset(!photos.online);label();game.toast(photos.online?'航空写真と建物を通信で読み込みます':'通信を止めて内蔵の地形に戻しました',2)};
+  }
   const trial=$('trySpot');
   trial.hidden=!japan||!game.piloting;
   if(japan){
@@ -545,7 +555,7 @@ function portChart(game,selected){
       $('worldMap').close();
       game.toast(spot.name+'の上空に移動しました',2.1);
     };
-    set('navHint','国土地理院「標高タイル」を加工した航空写真風の地図です。地名は localgovjp を基にした目安です。');
+    set('navHint','地図・実景は国土地理院（標高・オルソ画像・最適化ベクトルタイル）を加工。一部の建物は国交省 PLATEAU を簡略化。地名は localgovjp。');
   }
   const cancel=$('cancelCourse');
   cancel.hidden=!route;
@@ -1583,7 +1593,7 @@ export class Roam{
       this.nest.rain.visible=false;
       // Preserve a continuous orbit through the stern, even across ±π.
       follow.pitch=clamp(follow.pitch,-1.60,1.49);
-      this.bridge.view(camera,a,p.time,dt,follow,steer,this.nest,season);
+      this.bridge.view(camera,a,p.time,dt,follow,steer,this.nest,season,this.light.mode);
     }else{
       // Ease out to show the landing circle, then face the open gangway.
       const site=a.port||(!route?.waypoint&&route);

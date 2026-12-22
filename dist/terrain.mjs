@@ -28,7 +28,7 @@ export function terrainRings(scene,soft,surface,height,name,prepare,paint){
   if(same&&layer.dx===dx&&layer.dz===dz)return;
   Object.assign(layer,{x:ox,z:oz,dx,dz});
   mesh.position.set(ox,0,oz);
-  const {position:pos,uv}=geo.attributes,idx=geo.index.array;
+  const {position:pos,uv,aerial}=geo.attributes,idx=geo.index.array;
   let count=0;
   for(let z=-N,k=0;z<=N;z++)for(let x=-N;x<=N;x++,k++){
    if(x<N&&z<N&&(!inner||Math.max(Math.abs(x+.5-dx),Math.abs(z+.5-dz))>=N/2)){
@@ -37,7 +37,7 @@ export function terrainRings(scene,soft,surface,height,name,prepare,paint){
    }
    if(same)continue;
    const a=ox+x*step,b=oz+z*step,r=Math.max(Math.abs(x),Math.abs(z));
-   let h=height(a,b);
+   let h=aerial?height(a,b,aerial,k):height(a,b);
    // Odd vertices on a seam lie exactly on the adjacent coarse edge.
    if(r>N*.73&&(x&1||z&1)){
     const sx=(x&1)*step,sz=(z&1)*step;
@@ -58,6 +58,7 @@ export function terrainRings(scene,soft,surface,height,name,prepare,paint){
   }
   idx.fill(0,count);
   geo.setDrawRange(0,count);geo.index.needsUpdate=true;
+  if(!same&&aerial)aerial.needsUpdate=true;
   if(!same){pos.needsUpdate=uv.needsUpdate=color.needsUpdate=true}
   geo.computeVertexNormals();
  }

@@ -1,4 +1,7 @@
 import {aerialJapan,landscapeGrain} from './aerial.mjs';
+import {urbanJapan} from './city.mjs';
+import {countryside} from './rural.mjs';
+import {flightImagery} from './imagery.mjs';
 import {terrainRings} from './terrain.mjs';
 import * as T from './vendor/three.module.min.js';
 import {terrain,towns} from './japan-data.mjs';
@@ -42,11 +45,12 @@ export function makeJapan(){
   return mix(mix(pixel(grid,i,j),pixel(grid,i+1,j),u-i),
     mix(pixel(grid,i,j+1),pixel(grid,i+1,j+1),u-i),v-j);
  }
- function height(x,z){
+ function height(x,z,uv,i){
   const d=Math.sqrt(x*x+z*z)||1,angle=d/R,s=Math.sin(angle),c=Math.cos(angle);
   const lat=Math.asin(c*sin0-z*s*cos0/d);
   const lon=lon0+Math.atan2(x*s,d*cos0*c+z*sin0*s);
   const u=65536*(.5+lon/(2*Math.PI)),v=65536*(.5-Math.asinh(Math.tan(lat))/(2*Math.PI));
+  if(uv?.setXY)uv.setXY(i,u/16-3600,v/16-1600);
   let h=sample(base,u-.5,v-.5);
   const r2=(x-fuji.x)**2+(z-fuji.z)**2;
   if(r2<27000**2){
@@ -72,12 +76,20 @@ export function makeJapan(){
   return near.pref+' '+near.name+(height(x,z)>.3?'付近':'沖');
  }
  const {chart,render:renderChart,tint}=aerialJapan(height,cities,sites);
- const towns3D=districts(sites,height);
- return {height,place,sites,chart,renderChart,tint,fuji,towns3D,above:towns3D.above,flightFloor:towns3D.flightFloor,build:buildJapan,
+
+ const urban=urbanJapan(projectJapan,height),towns3D=districts(sites,height,urban);
+ let country;
+ const above=(x,z)=>Math.max(towns3D.above(x,z),urban.floor(x,z,false),country?.floor(x,z,false)??-Infinity);
+ const flightFloor=(x,z)=>Math.max(towns3D.flightFloor(x,z),urban.floor(x,z,true),country?.floor(x,z,true)??-Infinity);
+ return {height,place,sites,chart,renderChart,tint,fuji,towns3D,urban,above,flightFloor,
+  build(scene,soft,surface){
+   country=soft?null:countryside(scene,height,projectJapan,urban);
+   return buildJapan.call(this,scene,soft,surface,country);
+  },
    spawn:{x:fuji.x+4500,z:fuji.z+19100,y:1880,yaw:Math.PI-.23,hold:true,lift:1000,craft:'rotor'}};
 }
 
-function buildJapan(scene,soft,surface){
+function buildJapan(scene,soft,surface,country){
  const height=this.height,localTown=new T.Vector2(1e7,1e7);
  const districts=this.towns3D.list;
  let grain;
@@ -87,33 +99,41 @@ function buildJapan(scene,soft,surface){
   grain.generateMipmaps=true;grain.magFilter=T.LinearFilter;
   grain.minFilter=T.LinearMipmapLinearFilter;grain.needsUpdate=true;
  }
+ const imagery=soft?null:flightImagery(this.urban,country);
+ const tile=new T.Vector2(),coord={setXY(i,x,y){tile.set(x+3600,y+1600)}};
  const update=terrainRings(scene,soft,surface,height,'日本列島',(mesh,step)=>{
-  if(grain&&step<=2048)cityStreets(mesh.material,localTown,grain);
+  if(grain&&step<=2048){
+    const g=mesh.geometry;
+    g.setAttribute('aerial',new T.BufferAttribute(new Float32Array(g.attributes.position.count*2),2));
+    cityStreets(mesh.material,localTown,grain,imagery);
+   }
  },this.tint);
  scene.userData.japan=true;scene.userData.paint=0;
  if(scene.fog){scene.fog.near=1200;scene.fog.far=19500}
  scene.userData.alpineRange=2800000;
- const skyline=cityView(scene,this.towns3D,soft);
- return {scene,trees:[],groundAt:height,above:this.above,perchAt:()=>null,
+ const skyline=cityView(scene,this.towns3D,soft,this.urban);
+ return {scene,imagery,urban:this.urban,trees:[],groundAt:height,above:this.above,perchAt:()=>null,
   change(i){scene.userData.paint=i},drawView(){},
   tick(dt,p){
+   if(imagery){height(p.x,p.z,coord,0);imagery.tick(dt,p,tile)}
    skyline(p);
-   const town=districts.find(c=>Math.abs(c.site.x-p.x)<4200&&Math.abs(c.site.z-p.z)<4200);
+   const town=districts.find(c=>Math.abs(c.site.x-p.x)<4200&&Math.abs(c.site.z-p.z)<4200&&!c.covered());
    localTown.set(town?.site.x??1e7,town?.site.z??1e7);
    update(p);
    return .4;
   }};
 }
 
-// The directions and elevations are geographical. Buildings are an original,
-// deterministic miniature skyline, independent of network services.
+// Static fallback for cities without locally available building outlines.
 const block=68,radius=14*block;
-function districts(sites,height){
+function districts(sites,height,urban){
  const regions=new Map(),list=[];
  const bucket=(x,z)=>Math.floor(x/4096)+Math.floor(z/4096)*4096;
  for(const [seed,site] of sites.entries()){
-  if(!site.pref)continue;
+  if(!site.pref||['東京','大阪','名古屋','横浜','札幌','北九州','さいたま','那覇','新潟','熊本'].includes(site.name))continue;
   const city={site,seed,blocks:null};
+  height(site.x,site.z,{setXY(i,u,v){city.tileX=Math.floor((u+3600)*4);city.tileY=Math.floor((v+1600)*4)}});
+  city.covered=()=>urban.covered(city.tileX,city.tileY);
   list.push(city);
   for(const k of new Set([-1800,1800].flatMap(x=>[-1800,1800].map(z=>bucket(site.x+x,site.z+z))))){
    if(!regions.has(k))regions.set(k,[]);
@@ -125,7 +145,7 @@ function districts(sites,height){
   const {site,seed}=city;
   let state=(seed+1)*371;
   const rand=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296);
-  const size=({東京:1,大阪:.93,名古屋:.82,横浜:.86,札幌:.7,福岡:.66,神戸:.64,広島:.58,仙台:.6,
+  const size=({大阪:.93,名古屋:.82,横浜:.86,札幌:.7,福岡:.66,神戸:.64,広島:.58,仙台:.6,
    小笠原:.08,屋久島:.09,佐渡:.14,石垣:.21,稚内:.22,高山:.22,京都:.32})[site.name]??.42;
   const cells=city.blocks=new Map();
   for(let j=-14;j<14;j++)for(let i=-14;i<14;i++){
@@ -145,6 +165,7 @@ function districts(sites,height){
  function above(x,z){
   const row=regions.get(bucket(x,z));
   if(row)for(const c of row){
+   if(c.covered())continue;
    const dx=x-c.site.x,dz=z-c.site.z;
    if(Math.abs(dx)>=radius||Math.abs(dz)>=radius)continue;
    const b=streets(c).get(Math.floor(dx/block)+32*Math.floor(dz/block));
@@ -160,6 +181,7 @@ function districts(sites,height){
   const row=regions.get(bucket(x,z));
   let floor=-Infinity;
   if(row)for(const city of row){
+   if(city.covered())continue;
    const dx=x-city.site.x,dz=z-city.site.z;
    if(Math.abs(dx)>1800||Math.abs(dz)>1800)continue;
    for(const b of streets(city).values()){
@@ -174,7 +196,7 @@ function districts(sites,height){
 
 // Paint avenues on the terrain itself, avoiding a second surface that
 // would flicker or cut through slopes. Narrow markings fade with distance.
-function cityStreets(material,localTown,grain){
+function cityStreets(material,localTown,grain,imagery){
  const alpine=material.onBeforeCompile;
  material.customProgramCacheKey=()=>'japan-avenues';
  material.onBeforeCompile=shader=>{
@@ -207,10 +229,48 @@ function cityStreets(material,localTown,grain){
    vec3 town=mix(vec3(.49,.55,.45),vec3(.22,.27,.3),tarmac);
    town+=vec3(.47,.42,.28)*stripe/(1.+3.*aa);
    diffuseColor.rgb=mix(diffuseColor.rgb,town,suburb);`);
+  imagery.shader(shader);
  };
 }
 
-function cityView(scene,neighborhoods,soft){
+// An atlas of roof equipment, parapets and reflective window bands.
+function cityMaterial(){
+ const c=document.createElement('canvas');c.width=c.height=256;
+ const g=c.getContext('2d');
+ g.fillStyle='#e6e8e9';g.fillRect(0,0,256,256);
+ for(let i=0;i<8;i++)for(let j=0;j<8;j++){
+  const x=i*32,y=j*32;
+  const tint=(37*i+51*j+i*j*3)%19;
+  g.fillStyle='hsl(205 22% '+(47+tint)+'%)';g.fillRect(x+2,y+3,29,22);
+  g.fillStyle='#d2e3ec';g.fillRect(x+2,y+3,29,3);
+  g.fillStyle='#586678';g.fillRect(x+2,y+21,29,5);
+  g.fillStyle='#9ea9ae';g.fillRect(x,y+29,32,3);
+ }
+ const map=new T.CanvasTexture(c);
+ map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;
+ const m=new T.MeshLambertMaterial({vertexColors:true,map});
+ m.onBeforeCompile=s=>{
+  s.vertexShader='varying float isRoof;\n'+s.vertexShader.replace('#include <begin_vertex>',
+   '#include <begin_vertex>\n isRoof=normal.y;');
+  s.fragmentShader='varying float isRoof;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+   vec3 windowColor=texture2D(map,vMapUv).rgb;
+   if(isRoof>.5){
+    vec2 q=fract(vMapUv)-.5;
+    vec2 panel=abs(q+vec2(.05,.01));
+    float farRoof=smoothstep(650.,2100.,length(vViewPosition));
+    float detail=.94;
+    if(panel.x<.22&&panel.y<.14)detail=.62;
+    if(abs(q.x)<.22&&abs(q.y)<.14)detail=1.22;
+    if(abs(q.y-.21)<.047&&abs(q.x)<.138)detail=.65+floor(fract(q.x*12.)+.4)*.6;
+    diffuseColor.rgb*=mix(detail,.93,farRoof);
+   }else{
+    diffuseColor.rgb*=.27+windowColor*1.32;
+    diffuseColor.rgb+=vec3(.045,.07,.1)*(.7+.3*normalize(vViewPosition).y);
+   }`);
+ };
+ return m;
+}
+function cityView(scene,neighborhoods,soft,urban){
  const box=new T.BoxGeometry(),{position,normal,uv}=box.attributes;
  const facades=[0x95ccde,0xcad9de,0xffdfba,0xc0d9d3,0xe1e0db,0x90b0c6].map(x=>new T.Color(x));
  const roof=new T.Color(0xe8e7d9);
@@ -225,6 +285,7 @@ function cityView(scene,neighborhoods,soft){
   map=new T.CanvasTexture(c);map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;
  }
  const material=new T.MeshLambertMaterial({map,vertexColors:true});
+ const updateUrban=urban.attach(scene,soft?material:cityMaterial(),soft);
  function build(city){
   const p=[],n=[],col=[],tex=[],indices=[];
   function add(b,lo,hi,w,l,paint){
@@ -253,9 +314,11 @@ function cityView(scene,neighborhoods,soft){
   return mesh;
  }
  return p=>{
+  updateUrban(p);
   for(const city of neighborhoods.list){
    const d2=(p.x-city.site.x)**2+(p.z-city.site.z)**2+p.y**2;
    if(!city.mesh&&d2<21000**2)city.mesh=build(city);
+   if(city.mesh)city.mesh.visible=!city.covered();
    if(city.mesh&&d2>25000**2){
     scene.remove(city.mesh);city.mesh.geometry.dispose();city.mesh=null;
    }

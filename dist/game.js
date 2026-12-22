@@ -287,7 +287,7 @@ const key=new Set(), joy=new THREE.Vector2(), move=new THREE.Vector3(), vel=new 
 let jumpPressed=0,jumpHeld=false,dashHeld=false,vy=0,angle=Math.PI,walking=0,currentNear=null,flight=0,airFlaps=0,shake=0,gliding=false;
 const clamp=THREE.MathUtils.clamp;
 let valley=null,free=false,descend=false,pilotYaw=null;
-const inDialog=()=>$('wingSettings').open||$('market').open||$('lesson').open||$('nestMenu').open||$('worldMap').open;
+const inDialog=()=>$('releaseNotes').open||$('wingSettings').open||$('market').open||$('lesson').open||$('nestMenu').open||$('worldMap').open;
 // Mouse steering is armed only for manual flight. Looking is a separate input.
 function canPilot(){
   if(free&&valley?.rescue?.active)return false;

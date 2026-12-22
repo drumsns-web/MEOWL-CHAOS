@@ -422,6 +422,57 @@ function cabinWalls(g,panes){
  box(g,oak,0,3.05,fore+.17,2.41,.16,.112);
  puff(g,gold,.82,1.41,fore+.24,.115);
 }
+// A single RGBA reflection plate shared by the four windscreens. Project
+// from the pilot's eye onto the actual curved panes, never the HUD. This
+// also lets the software renderer blend the feathered edges in one pass.
+let skyGlass;
+function innerGlass(){
+ if(skyGlass)return skyGlass;
+ const n=768,rgba=new Uint8Array(n*n*4);
+ const bell=t=>Math.exp(-t*t);
+ const band=(t,w)=>Math.max(0,1-Math.abs(t)/w);
+ for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++){
+  const u=((i+.5)/n-.5)*2.5,v=((j+.5)/n-.5)*2.5;
+  const r=Math.hypot(u,v);
+  const left=u+.33-.35*v-.14*v*v,right=u-.31-.48*v+.42*v*v;
+  // Reflected overhead light, broken up by the edges of the visor.
+  const streak=(t,h)=>h*(.105*bell(t/.084)+.135*band(t,.029)+
+    .17*band(t-.049,.004)+.061*band(t+.082,.011));
+  const glint=streak(left,bell((v-.26)/.33))+streak(right,bell((v-.13)/.29))+
+    streak(u-.12-.5*v+.23*v*v,.77*bell((v-.65)/.22))+
+    .072*bell((v-.73+.35*u*u)/.09)+.112*band(v-.75+.35*u*u,.012)*bell(u/.59)+
+    .086*bell((v+.23-.48*u*u)/.024)*bell(u/.56);
+  const tint=.043+.122*Math.min(1,r*1.8)**2;
+  const glow=glint/(glint+tint);
+  rgba[k++]=107+144*glow;rgba[k++]=208+47*glow;rgba[k++]=239+16*glow;
+  rgba[k++]=Math.round(255*Math.min(.53,tint+glint));
+ }
+ skyGlass=new T.DataTexture(rgba,n,n);
+ skyGlass.colorSpace=T.SRGBColorSpace;
+ skyGlass.magFilter=skyGlass.minFilter=T.LinearFilter;
+ skyGlass.userData.softAlpha=true;skyGlass.needsUpdate=true;
+ return skyGlass;
+}
+export function bridgeGlass(bridge,inside){
+ const mesh=bridge.panes.children[0];
+ bridge.shine.visible=!inside;
+ // Composite after the high-altitude sky (100) and terrain rings (101).
+ mesh.renderOrder=inside?106:2;
+ if(!inside){mesh.material=bridge.outerGlass;return}
+ if(!bridge.innerGlass){
+  const geo=mesh.geometry,p=geo.attributes.position,uv=[];
+  for(let i=0;i<p.count;i++){
+   const x=-p.getX(i),y=p.getY(i)-helmHeight,z=p.getZ(i)-helmZ;
+   const r=Math.hypot(x,y,z),scale=.4/Math.max(r*.62,r+z);
+   uv.push(.5+x*scale,.5+y*scale);
+  }
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  const m=bridge.innerGlass=bridge.outerGlass.clone();
+  m.color.set(0xffffff);m.map=innerGlass();m.opacity=1;
+  m.forceSinglePass=true;
+ }
+ mesh.material=bridge.innerGlass;
+}
 const bowEnd=front+7.01,bowCorner=front+3.21;
 function wheelhouse(frame,craft){
  const shell=group(frame),g=group(shell),panes=group(shell),shine=group(shell);
@@ -548,7 +599,7 @@ function wheelhouse(frame,craft){
  bake(g,true);glaze(panes,craft==='balloon'?.174:.32);
  if(craft!=='balloon')panes.children[0].material.color.set(0x66cdef);
  glaze(shine,.255);shine.children[0].material.color.set(white);shine.children[0].renderOrder=3;
- return {frame,shell,shine,panes};
+ return {frame,shell,shine,panes,outerGlass:panes.children[0].material,innerGlass:null};
 }
 function fitCabin(g){
   const walnut=0x743b2e,coral=0xd95a4d;
@@ -973,12 +1024,11 @@ export function fitShip(ship,craft){
  // Keep the real helm, rear display and camera attached during a refit.
  const b=ship.bridge,inside=b.shine?.visible===false;
  if(b.shell){
-  for(const slot of [b.panes,b.shine])slot.children[0].material.dispose();
+  b.innerGlass?.dispose();b.outerGlass.dispose();b.shine.children[0].material.dispose();
   discardRig(b.shell);
  }
  Object.assign(b,wheelhouse(b.frame,craft));
- b.shine.visible=!inside;
- if(inside)b.panes.children[0].material.opacity=.053;
+ bridgeGlass(b,inside);
  ship.prop=craft==='balloon'?balloon(rig):null;
  ship.wings=craft==='balloon'||craft==='owl'?shipWings(rig,craft):[];
  ship.drive=equipment(rig,craft);

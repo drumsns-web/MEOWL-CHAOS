@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#0a3440"><title>MEOWL CHAOS v4.20.0 | ミャウル・カオス</title><meta name="description" content="プールでいたずら、草原で自由飛行。ミャウルと空を飛んで、川で魚をつかまえよう。"><link rel="stylesheet" href="style.css?v=4.20.0"><script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/"}}</script><link rel="icon" type="image/png" sizes="48x48" href="./icon-48.png"><link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png"><link rel="manifest" href="./manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="MEOWL CHAOS"></head><body>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#0a3440"><title>MEOWL CHAOS v4.23.0 | ミャウル・カオス</title><meta name="description" content="プールでいたずら、草原で自由飛行。ミャウルと空を飛んで、川で魚をつかまえよう。"><link rel="stylesheet" href="style.css?v=4.23.0"><script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/","./action.mjs":"./action.mjs?v=4.23.0","./aerial.mjs":"./aerial.mjs?v=4.23.0","./airframes.mjs":"./airframes.mjs?v=4.23.0","./atlas.mjs":"./atlas.mjs?v=4.23.0","./barrier.mjs":"./barrier.mjs?v=4.23.0","./bindings.mjs":"./bindings.mjs?v=4.23.0","./boat.mjs":"./boat.mjs?v=4.23.0","./camera.mjs":"./camera.mjs?v=4.23.0","./city.mjs":"./city.mjs?v=4.23.0","./clips.mjs":"./clips.mjs?v=4.23.0","./cockpit.mjs":"./cockpit.mjs?v=4.23.0","./english-voice.mjs":"./english-voice.mjs?v=4.23.0","./english.mjs":"./english.mjs?v=4.23.0","./homestead.mjs":"./homestead.mjs?v=4.23.0","./imagery.mjs":"./imagery.mjs?v=4.23.0","./island.mjs":"./island.mjs?v=4.23.0","./japan-data.mjs":"./japan-data.mjs?v=4.23.0","./japan.mjs":"./japan.mjs?v=4.23.0","./jet-clips.mjs":"./jet-clips.mjs?v=4.23.0","./jets.mjs":"./jets.mjs?v=4.23.0","./lifeline.mjs":"./lifeline.mjs?v=4.23.0","./locals.mjs":"./locals.mjs?v=4.23.0","./market.mjs":"./market.mjs?v=4.23.0","./meadow-cat.mjs":"./meadow-cat.mjs?v=4.23.0","./meadow.mjs":"./meadow.mjs?v=4.23.0","./miaowl-rig.mjs":"./miaowl-rig.mjs?v=4.23.0","./nest.mjs":"./nest.mjs?v=4.23.0","./orbit.mjs":"./orbit.mjs?v=4.23.0","./patrol.mjs":"./patrol.mjs?v=4.23.0","./physics.mjs":"./physics.mjs?v=4.23.0","./plateau.mjs":"./plateau.mjs?v=4.23.0","./prize.mjs":"./prize.mjs?v=4.23.0","./rescue.mjs":"./rescue.mjs?v=4.23.0","./roads.mjs":"./roads.mjs?v=4.23.0","./roam.mjs":"./roam.mjs?v=4.23.0","./rural.mjs":"./rural.mjs?v=4.23.0","./ski.mjs":"./ski.mjs?v=4.23.0","./skyguard.mjs":"./skyguard.mjs?v=4.23.0","./sound.mjs":"./sound.mjs?v=4.23.0","./summer.mjs":"./summer.mjs?v=4.23.0","./terrain.mjs":"./terrain.mjs?v=4.23.0","./twilight.mjs":"./twilight.mjs?v=4.23.0","./valley-assets.mjs":"./valley-assets.mjs?v=4.23.0","./valley.mjs":"./valley.mjs?v=4.23.0","./village.mjs":"./village.mjs?v=4.23.0","./wildlife.mjs":"./wildlife.mjs?v=4.23.0"}}</script><link rel="icon" type="image/png" sizes="48x48" href="./icon-48.png"><link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png"><link rel="manifest" href="./manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="MEOWL CHAOS"></head><body>
 <main id="game">
 <div id="scene" aria-label="3Dリゾートのゲーム画面"></div>
 <div class="vignette"></div>
@@ -71,8 +71,33 @@
 </div>
 <div class="bottom-left"><div class="tip glass"><span class="tip-icon">✦</span><span id="tip">アイテムに近づいていたずら！</span></div><div class="keys"><kbd>W A S D</kbd> 移動 <kbd>Space</kbd> ジャンプ・飛行 <kbd>E</kbd> いたずら <kbd>Shift</kbd> ダッシュ <kbd>V</kbd> 視点切替</div><div id="joystick"><div id="stick"></div></div></div>
 <div class="action-controls"><button id="dive" class="action" data-act="dive" aria-label="急降下"><span>⇊</span><small>急降下</small></button><button id="down" class="action" data-act="down" aria-label="下降"><span>↓</span><small>下降</small></button><button class="action dash" data-act="dash" aria-label="ダッシュ"><span>⚡</span><small>ダッシュ</small></button><button class="action jump" data-act="jump" aria-label="ジャンプ・長押しで羽ばたく"><span>↑</span><small>ジャンプ</small></button><button class="action prank" data-act="prank" aria-label="いたずら"><span>✦</span><small>いたずら</small></button></div>
-<div id="overlay" class="overlay"><div class="intro" id="intro"><div class="intro-tag"><i>✦</i> ミャウル・カオス <i>✦</i></div><h1><span>MEOWL</span><br><em>CHAOS<i>!</i></em></h1><div id="looks" role="group" aria-label="ミャウルの姿を選択"><button data-look="anime" aria-pressed="true">アニメ</button><button data-look="real" aria-pressed="false">リアル</button></div><div class="views" role="group" aria-label="視点を選択"><button data-view="0">近接</button><button data-view="1">三人称</button><button data-view="2">俯瞰</button><button data-view="3">一人称</button></div><button id="play" class="primary mode" disabled><b>いたずら</b><small>90秒で1,600点</small><span>▶</span></button>
-<button id="soar" class="primary mode" disabled><b>自由飛行</b><small>英会話 OFF ・ 日本語で暮らす</small><span>▶</span></button><button id="stroll" class="primary mode" disabled><b>空の散歩</b><small>飛行船 4機＋拿捕船 ・ 学習なし</small><span>▶</span></button><button id="japan" class="primary mode" disabled><b>日本の空</b><small>実寸マップ ・ 試遊版</small><span>▶</span></button><button id="study" class="primary mode" disabled><b>英会話 ON</b><small>自由飛行 ＋ 村人と英会話</small><span>▶</span></button><p class="loading" id="loading">ミャウルを読み込み中…</p><div class="intro-footer"><span>v4.20.0</span><button type="button" id="configureKeys">キー設定</button><button id="titleWing" type="button" title="飛行音と羽音を調整" hidden>飛行音</button><button id="titleSound" type="button" aria-pressed="true">効果音 ON</button><span>BEST <b id="introBest">0</b></span></div></div></div>
+<div id="overlay" class="overlay">
+<section class="release-bar" aria-label="ゲームの更新">
+  <button id="whatsNew" type="button" aria-haspopup="dialog" aria-controls="releaseNotes">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14a2 2 0 0 0 2-2V8h-4M5 20a2 2 0 0 0 2-2V4h10v14a2 2 0 0 0 2 2M5 20a2 2 0 0 1-2-2V8h4M10 8h4m-4 4h4m-4 4h3"/></svg>
+    更新情報 <span id="releaseVersion">v4.23.0</span>
+  </button>
+  <button id="refreshGame" type="button" title="ゲームを読み込み直す">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8.3 8.3 0 1 0-.8 6M20 4v6h-6"/></svg>更新
+  </button>
+  <div id="refreshStatus" role="status" hidden></div>
+</section>
+<div class="intro" id="intro"><div class="intro-tag"><i>✦</i> ミャウル・カオス <i>✦</i></div><h1><span>MEOWL</span><br><em>CHAOS<i>!</i></em></h1><div id="looks" role="group" aria-label="ミャウルの姿を選択"><button data-look="anime" aria-pressed="true">アニメ</button><button data-look="real" aria-pressed="false">リアル</button></div><div class="views" role="group" aria-label="視点を選択"><button data-view="0">近接</button><button data-view="1">三人称</button><button data-view="2">俯瞰</button><button data-view="3">一人称</button></div><button id="play" class="primary mode" disabled><b>いたずら</b><small>90秒で1,600点</small><span>▶</span></button>
+<button id="soar" class="primary mode" disabled><b>自由飛行</b><small>英会話 OFF ・ 日本語で暮らす</small><span>▶</span></button><button id="stroll" class="primary mode" disabled><b>空の散歩</b><small>飛行船 4機＋拿捕船 ・ 学習なし</small><span>▶</span></button><button id="japan" class="primary mode" disabled><b>日本の空</b><small>実寸マップ ・ 地理院タイル通信</small><span>▶</span></button><button id="study" class="primary mode" disabled><b>英会話 ON</b><small>自由飛行 ＋ 村人と英会話</small><span>▶</span></button><p class="loading" id="loading">ミャウルを読み込み中…</p><div class="intro-footer"><button type="button" id="configureKeys">キー設定</button><button id="titleWing" type="button" title="飛行音と羽音を調整" hidden>飛行音</button><button id="titleSound" type="button" aria-pressed="true">効果音 ON</button><span>BEST <b id="introBest">0</b></span></div></div></div>
+<dialog id="releaseNotes" aria-labelledby="releaseHeading">
+  <header><h2 id="releaseHeading">更新情報</h2><button type="button" id="closeReleases" aria-label="更新情報を閉じる" autofocus>×</button></header>
+  <div class="release-list" tabindex="0">
+    <article><h3><span>v4.23.0</span>タイトル画面から更新</h3>
+      <p>右上の「更新」でゲームを読み込み直せます。再読み込み後に、開いたバージョンをお知らせします。</p>
+    </article>
+    <article><h3><span>v4.22.0</span>日本の森と田園、水辺の景色</h3>
+      <p>低空を飛ぶと、立体の森や農家、ビニールハウスが見えます。道路を走る車や、海に航跡を引く漁船とフェリーも探してみてください。</p>
+    </article>
+    <article><h3><span>v4.21.0</span>日本の空に航空写真と建物</h3>
+      <p>高画質3Dでは地図の「実景 ON」で、飛行中の地面に航空写真が重なります。操縦席のガラスにも淡い反射が加わりました。</p>
+    </article>
+  </div>
+</dialog>
 <dialog id="market" aria-labelledby="mcTitle">
  <header><h2 id="mcTitle"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#ffe8a4" d="M4 11h24v17H4z"/><path fill="#397871" d="M9 16h7v12H9zm10 0h6v6h-6z"/><path fill="#fc8368" d="M5 3h22l4 8q0 7-7 3-4 4-8 0-4 4-8 0-7 4-7-3z"/><path fill="#fff4c5" d="M11 3h4v10q-4 4-7 1zm8 0h4l2 11q-4 3-6 0z"/></svg>村の市場</h2>
   <div class="mc-balance">財布 <b id="mcCash"></b></div>
@@ -88,6 +113,7 @@
    <div class="atlasZoom" role="group" aria-label="地図の表示範囲">
     <button id="atlasOut" aria-label="地図を縮小">−</button><output id="atlasRatio"></output><button id="atlasIn" aria-label="地図を拡大">＋</button>
     <small>ホイール・ピンチで拡大　ドラッグで移動</small>
+    <button id="aerialSwitch" hidden title="国土地理院の航空写真と建物を飛行中に読み込む">実景</button>
     <button id="atlasAll">全域</button><button id="atlasHere">現在地</button>
    </div>
    <div id="atlasBoard"><canvas width="960" height="720" id="atlasChart"></canvas><div id="atlasPins"></div><i id="mapPin" hidden></i><span id="atlasScale"></span></div>
@@ -236,5 +262,5 @@
  </section>
  <div class="bind-list"></div>
  <div class="keyActions"><button class="restore">標準に戻す</button><button class="cancel">キャンセル</button><button class="save">保存</button></div>
-</dialog></main><script type="module" src="./boot.js?v=4.20.0"></script>
+</dialog></main><script type="module" src="./boot.js?v=4.23.0"></script>
 </body></html>

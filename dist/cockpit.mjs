@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {helmZ,helmHeight,meowlBadge,hyperSpeed} from './homestead.mjs';
-import {discardRig} from './airframes.mjs';
+import {bridgeGlass,helmZ,helmHeight,meowlBadge,hyperSpeed} from './homestead.mjs';
+import {canopyPoint,discardRig} from './airframes.mjs';
 import {bake,group,shape,box,ball,cone} from './village.mjs';
 import {clamp,mix,localHeight,MAX_ALT,random} from './valley.mjs';
 
@@ -214,6 +214,7 @@ function drawNavigation(panel,canvas,a){
  c.fillText(active?'自動操縦  停止':'自動操縦',active?63:89,56,279);
  button.update();
 }
+const instrumentScale=craft=>craft==='rotor'||craft==='balloon'?.83:1;
 function controls(parent,craft){
  const g=group(parent);
  const [frame,face,trim]={balloon:[walnut,teal,oak],owl:[walnut,oak,amber],
@@ -230,24 +231,56 @@ function controls(parent,craft){
  for(const s of [-1,1]){
   for(let j=0;j<10;j++)ball(g,brass,s*(.387+j*.13),-.974,-1.283,.014);
  }
- // A suspended, brass-edged monitor with a status lamp.
- if(craft!=='balloon'){
-  const h={owl:.47,rotor:.08,crystal:.78}[craft];
-  for(const x of [-.74,-.34,.34])box(g,frame,x,1.05+h/2,-1.56,.056,h+.06,.061);
+ // Mount all overhead instruments to one curved rail just inside the
+ // actual canopy. The short wheelhouses have less headroom at the nose.
+ const depth=1,arc=craft==='balloon'?null:canopyPoint;
+ const t=arc?Math.asin((helmZ+depth-11.64)/(arc(craft,1,0)[2]-11.64))*2/Math.PI:0;
+ const rim=arc?arc(craft,t,Math.PI/2):null;
+ const ceiling=x=>arc?arc(craft,t,Math.asin(x/rim[0]))[1]-helmHeight:
+    4.3-.29*(1.09+depth)/2.37-helmHeight;
+ const y=x=>ceiling(x)-.058;
+ for(let i=-12;i<12;i++){
+  const a=i*.1,b=a+.1;
+  beam(g,frame,a,y(a),-depth,b,y(b),-depth,.069);
+  beam(g,brass,a,y(a)-.047,-depth+.038,b,y(b)-.047,-depth+.038,.016);
  }
+ // Continue each end of the rail back to the nearest structural hoop.
  for(const s of [-1,1]){
-  box(g,teal,.34*s,.862,-1.56,.061,.52,.076);
-  box(g,brass,.34*s,.861,-1.515,.04,.48,.014);
-  if(s<0)box(g,blue,-.74,.861,-1.56,.06,.48,.07);
+  const x=1.2*s;
+  let p=[x,y(x),-depth];
+  const end={rotor:.31,owl:.37,crystal:.47}[craft];
+  for(let i=1;i<=8;i++){
+   let q;
+   if(arc){
+    const u=mix(t,end,i/8),w=arc(craft,u,Math.PI/2)[0];
+    const [X,Y,Z]=arc(craft,u,Math.asin(x/w));
+    q=[X,Y-helmHeight-.05,helmZ-Z];
+   }else q=[mix(x,1.62*s,i/8),mix(y(x),4.184-helmHeight,i/8),mix(-depth,-.66,i/8)];
+   beam(g,frame,...p,...q,.055);
+   p=q;
+  }
+  ball(g,teal,x,y(x),-depth,.088);
+  ball(g,brass,x,y(x),-depth+.064,.036);
  }
+ const scale=instrumentScale(craft);
+ for(const u of [-.74,-.34,.34,.816]){
+  const x=u*scale,lo=(u===-.74?.768:u===.816?.795:.86)*scale,z=-1.56*scale;
+  beam(g,teal,x,lo,z,x,y(x),-depth,.04);
+  beam(g,brass,x,lo,z+.036,x,y(x)-.015,-depth+.036,.018);
+  ball(g,teal,x,y(x),-depth,.09,.081,.088);
+  ball(g,brass,x,y(x),-depth+.076,.046,.046,.025);
+ }
+ if(craft==='rotor')beam(g,blue,-1.037*scale,.628*scale,-1.51*scale,-.74*scale,.628*scale,-1.51*scale,.04);
+ const housing=group(parent);
+ housing.scale.setScalar(scale);
  for(const [col,w,h,d,z] of [[blue,1.077,.512,.108,-1.594],[brass,1.044,.488,.032,-1.525],[black,1.01,.453,.017,-1.5]]){
-  box(g,col,0,.61,z,w,h,d);
+  box(housing,col,0,.61,z,w,h,d);
  }
- ball(g,0x86ffd4,.499,.617,-1.477,.012);
+ ball(housing,0x86ffd4,.499,.617,-1.477,.012);
  for(const s of [-1,1]){
-  for(const y of [.413,.807])ball(g,brass,s*.494,y,-1.484,.009);
+  for(const y of [.413,.807])ball(housing,brass,s*.494,y,-1.484,.009);
  }
- return bake(g);
+ bake(housing);bake(g);g.add(housing);return g;
 }
 
 // Beads slide down the glass, while rain in the valley moves in world space.
@@ -355,8 +388,6 @@ function radarMonitor(root){
  box(trim,blue,0,0,-.096,.529,.493,.139);
  box(trim,brass,0,0,-.027,.512,.479,.023);
  box(trim,black,0,0,-.013,.486,.455,.016);
- box(trim,teal,0,.338,-.063,.073,.258,.069);
- box(trim,brass,0,.336,-.024,.044,.243,.01);
  for(const s of [-1,1])for(const j of [-1,1])ball(trim,light,s*.248,j*.228,-.011,.006);
  bake(trim);
  return display(base,.468,.439,320,300,true);
@@ -424,7 +455,7 @@ export class Cockpit{
   const root=this.root=group(ship.bridge.frame);
   root.position.set(0,helmHeight,helmZ);
   root.rotation.y=Math.PI;
-  this.alt=dial(root,-1);this.speed=dial(root,1);this.compass=dial(root,0);
+  this.alt=dial(root,-1);this.speed=dial(root,1);this.overhead=group(root);this.compass=dial(this.overhead,0);
   for(const [d,side] of [[this.alt,-1],[this.speed,1]]){
    d.g.position.set(.52*side,-.61,-1.244);
    d.g.scale.setScalar(.137);
@@ -432,14 +463,14 @@ export class Cockpit{
   this.compass.g.position.set(-.74,.628,-1.458);
   this.compass.g.scale.setScalar(.15);
   this.controls=helmControls(root);
-  this.scope=radarMonitor(root);
+  this.scope=radarMonitor(this.overhead);
   this.fitPanel();
   this.weather=group(root);
   this.beads=glass(this.weather);this.rain=rainBand(this.weather);
   this.weather.scale.set(1.42,1.17,1.44);
   this.screen=new T.Mesh(new T.PlaneGeometry(.956,.41),new T.MeshBasicMaterial({color:black,toneMapped:false}));
   this.screen.position.set(0,.61,-1.482);
-  root.add(this.screen);
+  this.overhead.add(this.screen);
   const label=document.createElement('canvas');
   label.width=192;label.height=64;
   const ctx=label.getContext('2d');
@@ -448,7 +479,7 @@ export class Cockpit{
   ctx.fillStyle='#87ffc1';ctx.beginPath();ctx.arc(33,32,12,0,tau);ctx.fill();
   const map=new T.CanvasTexture(label);map.colorSpace=T.SRGBColorSpace;
   const tag=new T.Mesh(new T.PlaneGeometry(.176,.059),new T.MeshBasicMaterial({map}));
-  tag.position.set(-.378,.775,-1.477);root.add(tag);
+  tag.position.set(-.378,.775,-1.477);this.overhead.add(tag);
   this.rear=new T.PerspectiveCamera(49,7/3,.17,2200);
   this.nextFeed=0;
   this.monitorView=new T.Frustum();this.projection=new T.Matrix4();
@@ -457,21 +488,20 @@ export class Cockpit{
  fitPanel(){
   const craft=this.craft=this.ship.craft;
   discardRig(this.panel);discardRig(this.wheel);
+  this.overhead.scale.setScalar(instrumentScale(craft));
   this.panel=controls(this.root,craft);
   this.wheel=wheel(this.root,craft);
   this.wheel.position.set(0,-.53,-1.072);
   this.wheel.scale.setScalar(1.43);
   if(craft==='rotor'&&!this.tach){
-   this.tach=dial(this.root,2);
+   this.tach=dial(this.overhead,2);
    this.tach.g.position.set(-1.037,.628,-1.458);
    this.tach.g.scale.setScalar(.103);
   }
   if(this.tach)this.tach.g.visible=craft==='rotor';
  }
  active(inside){
-  const {shine,panes}=this.ship.bridge;
-  shine.visible=!inside;
-  panes.children[0].material.opacity=inside?.053:this.ship.craft==='balloon'?.174:.32;
+  bridgeGlass(this.ship.bridge,inside);
   this.weather.visible=inside;
   this.nextFeed=0;
  }
@@ -511,7 +541,9 @@ export class Cockpit{
   dial.needle.rotation.z=2.4-4.8*clamp((a.groundSpeed??a.speed)/(fast?hyperSpeed:800/3.6),0,1);
   this.compass.needle.rotation.z=-Math.PI-a.yaw;
  }
- view(camera,a,t,dt,look,steer,nest,wind){
+ view(camera,a,t,dt,look,steer,nest,wind,mode=0){
+  const glazing=this.ship.bridge?.innerGlass;
+  if(glazing)glazing.opacity=mode===2?.42:mode===1?.78:1;
   const hull=this.ship.root;
   const heading=look.viewYaw+Math.PI+a.yaw,down=clamp(look.viewPitch,-1.60,1.49);
   camera.fov=camera.aspect<.86?85:74;camera.near=.103;camera.far=2200;

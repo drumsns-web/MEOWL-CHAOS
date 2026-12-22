@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const dist=fileURLToPath(new URL('./dist/',import.meta.url));
 const read=file=>fs.readFileSync(path.join(dist,file),'utf8');
 const files=['vendor/three.core.min.js','vendor/three.module.min.js','utils/BufferGeometryUtils.js','vendor/GLTFLoader.js',
-  'bindings.mjs','miaowl-rig.mjs','meadow-cat.mjs','physics.mjs','camera.mjs','island.mjs','action.mjs','clips.mjs','jet-clips.mjs','jets.mjs','skyguard.mjs','patrol.mjs','prize.mjs','lifeline.mjs','rescue.mjs','japan-data.mjs','aerial.mjs','terrain.mjs','japan.mjs','sound.mjs','summer.mjs','software3d.js','valley.mjs','orbit.mjs','valley-assets.mjs','roads.mjs','locals.mjs','meadow.mjs','wildlife.mjs','village.mjs','market.mjs','airframes.mjs','barrier.mjs','ski.mjs','boat.mjs','homestead.mjs','cockpit.mjs','nest.mjs','english-voice.mjs','english.mjs','twilight.mjs','atlas.mjs','roam.mjs','game.js','lite.js','boot.js'];
+  'bindings.mjs','miaowl-rig.mjs','meadow-cat.mjs','physics.mjs','camera.mjs','island.mjs','action.mjs','clips.mjs','jet-clips.mjs','jets.mjs','skyguard.mjs','patrol.mjs','prize.mjs','lifeline.mjs','rescue.mjs','japan-data.mjs','imagery.mjs','rural.mjs','city.mjs','plateau.mjs','aerial.mjs','terrain.mjs','japan.mjs','sound.mjs','summer.mjs','software3d.js','valley.mjs','orbit.mjs','valley-assets.mjs','roads.mjs','locals.mjs','meadow.mjs','wildlife.mjs','village.mjs','market.mjs','airframes.mjs','barrier.mjs','ski.mjs','boat.mjs','homestead.mjs','cockpit.mjs','nest.mjs','english-voice.mjs','english.mjs','twilight.mjs','atlas.mjs','roam.mjs','game.js','lite.js','boot.js'];
 // Keep the path used by existing browser tabs, even as the title version changes.
 const watch=process.argv.includes('--watch');
 const fixed=fileURLToPath(new URL('../MIAOWL_CHAOS_v3.1.html',import.meta.url));
@@ -38,7 +38,7 @@ function addModule(file){
 for(const file of files)addModule(file);
 const assets={};
 for(const file of fs.readdirSync(dist)){
-  if(/\.(png|glb|webp|wav)$/.test(file))assets[file]=fs.readFileSync(path.join(dist,file)).toString('base64');
+  if(/\.(png|glb|webp|wav)$/.test(file))if(!file.startsWith('icon-'))assets[file]=fs.readFileSync(path.join(dist,file)).toString('base64');
 }
 function start(modules,assets){
   const urls=new Map();
@@ -64,6 +64,8 @@ function start(modules,assets){
 }
 const payload='('+start.toString()+')('+JSON.stringify(modules).replace(/</g,'\\u003c')+','+JSON.stringify(assets)+');';
 const html=read('index.html')
+  .replace(/<link rel="(?:apple-touch-icon|manifest)"[^>]*>/g,'')
+  .replace('href="./icon-48.png"','href="data:image/png;base64,'+fs.readFileSync(path.join(dist,'icon-48.png')).toString('base64')+'"')
   .replace(/<link rel="stylesheet"[^>]*>/,()=>'<style>'+read('style.css')+'</style>')
   .replace(/<script type="importmap">.*?<\/script>/,()=> '<!--\n'+read('vendor/LICENSE')+'\n-->')
   .replace(/<script type="module" src="[^"]+"><\/script>/,()=>'<script>'+payload+'</script>');
