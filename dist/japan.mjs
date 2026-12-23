@@ -1,3 +1,4 @@
+import {airports} from './airports.mjs';
 import {aerialJapan,landscapeGrain} from './aerial.mjs';
 import {urbanJapan} from './city.mjs';
 import {countryside} from './rural.mjs';
@@ -34,6 +35,11 @@ function decode(encoded){
  }
  return cells;
 }
+export function destinationMatch(site,query){
+ const text=[site.pref,site.name,site.iata,site.icao,site.aliases,site.name==='東京'?'新宿区':''].join(' ');
+ return query.normalize('NFKC').toUpperCase().trim().split(/\s+/).every(word=>
+   text.includes(word)||text.includes(word.replace(/(空港|飛行場|市)$/,'')||word));
+}
 export function makeJapan(){
  const base=[],detail=[];
  for(const [level,x,y,data] of terrain)(level===8?base:detail)[x+(y<<10)]=decode(data);
@@ -64,7 +70,12 @@ export function makeJapan(){
  const sites=[{...fuji,name:'富士山',tint:0xd0854d},...cities.filter(a=>
    capitals.includes(a.name.slice(0,-1))&&a.name.endsWith('市')||['新宿区','稚内市','石垣市','佐渡市','函館市','釧路市','北九州市','屋久島町','小笠原村','松本市','高山市'].includes(a.name)
  ).map(a=>({...a,name:a.name==='新宿区'?'東京':a.name.slice(0,-1)}))];
- for(const q of sites)Object.assign(q,{waypoint:true,y:Math.ceil(height(q.x,q.z))+130});
+ // Airport markers are separate from the towns used by the fallback city renderer.
+ const seats=sites.filter(s=>capitals.includes(s.name));
+ const fields=airports.map(([pref,name,lat,lon,iata,icao,aliases])=>({
+   ...projectJapan(lat,lon),pref,name,iata,icao,aliases,airport:true,tint:0xb3702c
+ }));
+ for(const q of [...sites,...fields])Object.assign(q,{waypoint:true,y:Math.ceil(height(q.x,q.z))+130});
  function place(x,z){
   if((x-fuji.x)**2+(z-fuji.z)**2<5500**2)return '富士山';
   let near,dist=Infinity;
@@ -81,7 +92,7 @@ export function makeJapan(){
  let country;
  const above=(x,z)=>Math.max(towns3D.above(x,z),urban.floor(x,z,false),country?.floor(x,z,false)??-Infinity);
  const flightFloor=(x,z)=>Math.max(towns3D.flightFloor(x,z),urban.floor(x,z,true),country?.floor(x,z,true)??-Infinity);
- return {height,place,sites,chart,renderChart,tint,fuji,towns3D,urban,above,flightFloor,
+ return {height,place,sites,seats,airports:fields,chart,renderChart,tint,fuji,towns3D,urban,above,flightFloor,
   build(scene,soft,surface){
    country=soft?null:countryside(scene,height,projectJapan,urban);
    return buildJapan.call(this,scene,soft,surface,country);

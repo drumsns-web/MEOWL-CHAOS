@@ -1571,3 +1571,29 @@ body[data-aid]:not([data-aid=""]) #lifeRow{left:16px;top:16px;bottom:auto;transf
  #intro:not(.finish) h1{margin-block:0 4px;font-size:8.5dvh}
  .intro:not(.finish) .views,.intro:not(.finish) #looks{margin-block:3px}
 }
+
+/* Japan flight planner */
+.japan #worldMap #portHeading{display:none}
+#jpTypes{display:flex;gap:3px;background:#e7e5d6;padding:3px;border-radius:12px}
+#worldMap #jpTypes button{flex:1 1 auto;white-space:nowrap;font-size:13px;padding:8px 3px;background:none;border-radius:9px;color:#275555}
+#worldMap #jpTypes [aria-pressed=true]{color:white;background:#146567;box-shadow:0 2px 4px #00313422}
+.jpSearch{display:flex;align-items:center;gap:6px;margin:7px 0;padding:0 9px;background:#fff;border:1px solid #c2d5c9;border-radius:10px}
+.jpSearch:focus-within{border-color:#196763;box-shadow:0 0 0 2px #40bfa447}
+#jpSearch{width:100%;min-width:0;background:none;border:none;outline:none;font:inherit;font-size:13px;color:#143943;padding:8px 0;user-select:text}
+#jpCount{font-size:11px;font-weight:800;color:#416866;white-space:nowrap}
+.japan #worldMap.portMap #portList:has(button){grid-template-columns:minmax(0,1fr);touch-action:pan-y}
+.japan #worldMap #portList [data-jp]{text-align:left;line-height:1.25}
+#portList [data-jp] span{display:grid;gap:2px}
+#portList [data-jp] em{font:600 10px/1.3 system-ui;opacity:.82}
+#portList [data-jp] small,#portList [data-jp]:before{flex-shrink:0}
+.japan #worldMap #portList small{white-space:nowrap}
+.japan #worldMap .atlasInfo{min-width:0}
+.japan #worldMap #portPanel p{margin-top:7px;font-size:11px;line-height:1.5}
+@media(max-width:850px),(max-height:570px){
+ #worldMap #jpTypes button{font-size:11px;padding:8px 1px}
+ #jpSearch{font-size:12px}
+ .japan #worldMap #spotName{font-size:14px}
+ .japan #worldMap #spotRange{font-size:10px}
+ .japan #worldMap #portList button{font-size:12px}
+}
+@media(pointer:coarse){#jpSearch{font-size:16px}#jpSearch::placeholder{font-size:12px}}

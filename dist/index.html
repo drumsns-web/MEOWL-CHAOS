@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#0a3440"><title>MEOWL CHAOS v4.23.0 | ミャウル・カオス</title><meta name="description" content="プールでいたずら、草原で自由飛行。ミャウルと空を飛んで、川で魚をつかまえよう。"><link rel="stylesheet" href="style.css?v=4.23.0"><script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/","./action.mjs":"./action.mjs?v=4.23.0","./aerial.mjs":"./aerial.mjs?v=4.23.0","./airframes.mjs":"./airframes.mjs?v=4.23.0","./atlas.mjs":"./atlas.mjs?v=4.23.0","./barrier.mjs":"./barrier.mjs?v=4.23.0","./bindings.mjs":"./bindings.mjs?v=4.23.0","./boat.mjs":"./boat.mjs?v=4.23.0","./camera.mjs":"./camera.mjs?v=4.23.0","./city.mjs":"./city.mjs?v=4.23.0","./clips.mjs":"./clips.mjs?v=4.23.0","./cockpit.mjs":"./cockpit.mjs?v=4.23.0","./english-voice.mjs":"./english-voice.mjs?v=4.23.0","./english.mjs":"./english.mjs?v=4.23.0","./homestead.mjs":"./homestead.mjs?v=4.23.0","./imagery.mjs":"./imagery.mjs?v=4.23.0","./island.mjs":"./island.mjs?v=4.23.0","./japan-data.mjs":"./japan-data.mjs?v=4.23.0","./japan.mjs":"./japan.mjs?v=4.23.0","./jet-clips.mjs":"./jet-clips.mjs?v=4.23.0","./jets.mjs":"./jets.mjs?v=4.23.0","./lifeline.mjs":"./lifeline.mjs?v=4.23.0","./locals.mjs":"./locals.mjs?v=4.23.0","./market.mjs":"./market.mjs?v=4.23.0","./meadow-cat.mjs":"./meadow-cat.mjs?v=4.23.0","./meadow.mjs":"./meadow.mjs?v=4.23.0","./miaowl-rig.mjs":"./miaowl-rig.mjs?v=4.23.0","./nest.mjs":"./nest.mjs?v=4.23.0","./orbit.mjs":"./orbit.mjs?v=4.23.0","./patrol.mjs":"./patrol.mjs?v=4.23.0","./physics.mjs":"./physics.mjs?v=4.23.0","./plateau.mjs":"./plateau.mjs?v=4.23.0","./prize.mjs":"./prize.mjs?v=4.23.0","./rescue.mjs":"./rescue.mjs?v=4.23.0","./roads.mjs":"./roads.mjs?v=4.23.0","./roam.mjs":"./roam.mjs?v=4.23.0","./rural.mjs":"./rural.mjs?v=4.23.0","./ski.mjs":"./ski.mjs?v=4.23.0","./skyguard.mjs":"./skyguard.mjs?v=4.23.0","./sound.mjs":"./sound.mjs?v=4.23.0","./summer.mjs":"./summer.mjs?v=4.23.0","./terrain.mjs":"./terrain.mjs?v=4.23.0","./twilight.mjs":"./twilight.mjs?v=4.23.0","./valley-assets.mjs":"./valley-assets.mjs?v=4.23.0","./valley.mjs":"./valley.mjs?v=4.23.0","./village.mjs":"./village.mjs?v=4.23.0","./wildlife.mjs":"./wildlife.mjs?v=4.23.0"}}</script><link rel="icon" type="image/png" sizes="48x48" href="./icon-48.png"><link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png"><link rel="manifest" href="./manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="MEOWL CHAOS"></head><body>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#0a3440"><title>MEOWL CHAOS v4.24.0 | ミャウル・カオス</title><meta name="description" content="プールでいたずら、草原で自由飛行。ミャウルと空を飛んで、川で魚をつかまえよう。"><link rel="stylesheet" href="style.css?v=4.24.0"><script type="importmap">{"imports":{"./airports.mjs":"./airports.mjs?v=4.24.0","three":"./vendor/three.module.min.js","three/addons/":"./vendor/","./action.mjs":"./action.mjs?v=4.24.0","./aerial.mjs":"./aerial.mjs?v=4.24.0","./airframes.mjs":"./airframes.mjs?v=4.24.0","./atlas.mjs":"./atlas.mjs?v=4.24.0","./barrier.mjs":"./barrier.mjs?v=4.24.0","./bindings.mjs":"./bindings.mjs?v=4.24.0","./boat.mjs":"./boat.mjs?v=4.24.0","./camera.mjs":"./camera.mjs?v=4.24.0","./city.mjs":"./city.mjs?v=4.24.0","./clips.mjs":"./clips.mjs?v=4.24.0","./cockpit.mjs":"./cockpit.mjs?v=4.24.0","./english-voice.mjs":"./english-voice.mjs?v=4.24.0","./english.mjs":"./english.mjs?v=4.24.0","./homestead.mjs":"./homestead.mjs?v=4.24.0","./imagery.mjs":"./imagery.mjs?v=4.24.0","./island.mjs":"./island.mjs?v=4.24.0","./japan-data.mjs":"./japan-data.mjs?v=4.24.0","./japan.mjs":"./japan.mjs?v=4.24.0","./jet-clips.mjs":"./jet-clips.mjs?v=4.24.0","./jets.mjs":"./jets.mjs?v=4.24.0","./lifeline.mjs":"./lifeline.mjs?v=4.24.0","./locals.mjs":"./locals.mjs?v=4.24.0","./market.mjs":"./market.mjs?v=4.24.0","./meadow-cat.mjs":"./meadow-cat.mjs?v=4.24.0","./meadow.mjs":"./meadow.mjs?v=4.24.0","./miaowl-rig.mjs":"./miaowl-rig.mjs?v=4.24.0","./nest.mjs":"./nest.mjs?v=4.24.0","./orbit.mjs":"./orbit.mjs?v=4.24.0","./patrol.mjs":"./patrol.mjs?v=4.24.0","./physics.mjs":"./physics.mjs?v=4.24.0","./plateau.mjs":"./plateau.mjs?v=4.24.0","./prize.mjs":"./prize.mjs?v=4.24.0","./rescue.mjs":"./rescue.mjs?v=4.24.0","./roads.mjs":"./roads.mjs?v=4.24.0","./roam.mjs":"./roam.mjs?v=4.24.0","./rural.mjs":"./rural.mjs?v=4.24.0","./ski.mjs":"./ski.mjs?v=4.24.0","./skyguard.mjs":"./skyguard.mjs?v=4.24.0","./sound.mjs":"./sound.mjs?v=4.24.0","./summer.mjs":"./summer.mjs?v=4.24.0","./terrain.mjs":"./terrain.mjs?v=4.24.0","./twilight.mjs":"./twilight.mjs?v=4.24.0","./valley-assets.mjs":"./valley-assets.mjs?v=4.24.0","./valley.mjs":"./valley.mjs?v=4.24.0","./village.mjs":"./village.mjs?v=4.24.0","./wildlife.mjs":"./wildlife.mjs?v=4.24.0"}}</script><link rel="icon" type="image/png" sizes="48x48" href="./icon-48.png"><link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png"><link rel="manifest" href="./manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="MEOWL CHAOS"></head><body>
 <main id="game">
 <div id="scene" aria-label="3Dリゾートのゲーム画面"></div>
 <div class="vignette"></div>
@@ -75,7 +75,7 @@
 <section class="release-bar" aria-label="ゲームの更新">
   <button id="whatsNew" type="button" aria-haspopup="dialog" aria-controls="releaseNotes">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14a2 2 0 0 0 2-2V8h-4M5 20a2 2 0 0 0 2-2V4h10v14a2 2 0 0 0 2 2M5 20a2 2 0 0 1-2-2V8h4M10 8h4m-4 4h4m-4 4h3"/></svg>
-    更新情報 <span id="releaseVersion">v4.23.0</span>
+    更新情報 <span id="releaseVersion">v4.24.0</span>
   </button>
   <button id="refreshGame" type="button" title="ゲームを読み込み直す">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8.3 8.3 0 1 0-.8 6M20 4v6h-6"/></svg>更新
@@ -87,6 +87,9 @@
 <dialog id="releaseNotes" aria-labelledby="releaseHeading">
   <header><h2 id="releaseHeading">更新情報</h2><button type="button" id="closeReleases" aria-label="更新情報を閉じる" autofocus>×</button></header>
   <div class="release-list" tabindex="0">
+    <article><h3><span>v4.24.0</span>日本の空で行き先を検索</h3>
+      <p>地図で「県庁所在地」や「空港・飛行場」を選べます。「羽田」や「HND」で検索して、飛びたい場所を選んでみてください。</p>
+    </article>
     <article><h3><span>v4.23.0</span>タイトル画面から更新</h3>
       <p>右上の「更新」でゲームを読み込み直せます。再読み込み後に、開いたバージョンをお知らせします。</p>
     </article>
@@ -130,7 +133,16 @@
      <button id="trySpot" hidden>この上空から試す</button>
      <button id="landSpot" hidden>選んだ場所に着陸</button>
      <button id="skiSpot" hidden>山頂からスキー</button>
-     <h3 id="portHeading">着陸場一覧</h3><div id="portList"></div>
+     <h3 id="portHeading">着陸場一覧</h3>
+     <div id="jpFinder" hidden>
+      <div id="jpTypes" role="group" aria-label="日本の目的地の種類">
+       <button type="button" data-places="near" aria-pressed="true">近い順</button>
+       <button type="button" data-places="seats" aria-pressed="false">県庁所在地</button>
+       <button type="button" data-places="airports" aria-pressed="false">空港・飛行場</button>
+      </div>
+      <div class="jpSearch"><input id="jpSearch" type="search" autocomplete="off" aria-label="目的地を検索" aria-controls="portList" placeholder="地名・空港名・空港コード"><output id="jpCount" for="jpSearch"></output></div>
+     </div>
+     <div id="portList"></div>
      <p id="courseHelp"></p><button id="cancelCourse" hidden>自動運転を中止</button>
     </section>
    <div id="mailPanel">
@@ -262,5 +274,5 @@
  </section>
  <div class="bind-list"></div>
  <div class="keyActions"><button class="restore">標準に戻す</button><button class="cancel">キャンセル</button><button class="save">保存</button></div>
-</dialog></main><script type="module" src="./boot.js?v=4.23.0"></script>
+</dialog></main><script type="module" src="./boot.js?v=4.24.0"></script>
 </body></html>

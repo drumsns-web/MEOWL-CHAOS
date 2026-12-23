@@ -845,6 +845,7 @@ function updateMovement(dt,t){
   $('flightText').textContent=swimming?'泳ぎ中':wingbeat.label(onGround,diving);
 }
 window.addEventListener('keydown',e=>{
+ if(e.target.id==='jpSearch')return;
  if(pendingAlt&&e.code!==pendingAlt)pendingAlt='';
  if($('market').open&&e.target.tagName!=='INPUT'&&logical(e)==='KeyK'&&!e.repeat){e.preventDefault();$('market').close();return}
  if($('worldMap').open&&logical(e)==='KeyJ'&&!e.repeat){e.preventDefault();$('worldMap').close();return}

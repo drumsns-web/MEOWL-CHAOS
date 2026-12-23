@@ -20,6 +20,7 @@ import {Cockpit} from './cockpit.mjs';
 import {showControls,keyName,inputName} from './bindings.mjs';
 import {posePitch,MIAOWL_SCALE} from './physics.mjs';
 import * as T from './vendor/three.module.min.js';
+import {destinationMatch} from './japan.mjs';
 import {japan,VALLEY_X,beyondValley,Soar,homes,hostName,visitRoute,thermals,SHOALS,drift,channel,bank,width,slope,shoal,clamp,mix,place,seasons,closestShoal,WATER_Y,HALF_X,HALF_Z} from './valley.mjs';
 import {buildMeadow} from './meadow.mjs';
 import {skyView,upperSky,skyDepth,moonDirection,sunDirection,solarExposure,bearing} from './orbit.mjs';
@@ -416,8 +417,9 @@ function atlasPins(view,p,spots,spot,target,choose){
   pins.replaceChildren();
   const size=$('atlasChart').clientWidth||560;
   const placed=[];
+  const height=$('atlasChart').clientHeight||size*.75;
   if(japan){
-    const major='富士山 札幌 東京 大阪 福岡 那覇 仙台 名古屋 広島 新潟 鹿児島 金沢'.split(' ');
+    const major='富士山 札幌 東京 大阪 福岡 那覇 仙台 名古屋 広島 新潟 鹿児島 金沢 羽田空港 新千歳空港 那覇空港 福岡空港 関西国際空港 仙台空港 中部国際空港'.split(' ');
     spots=[spot,...major.map(name=>spots.find(q=>q.name===name)),...spots].filter(Boolean);
   }
   const broad=view.rx>8700;
@@ -425,15 +427,22 @@ function atlasPins(view,p,spots,spot,target,choose){
   for(const a of spots){
     const [u,v]=view.project(a);
     if(u<0||u>1||v<0||v>1)continue;
-    if(japan||broad){
-      if(placed.some(([x,y])=>Math.abs(x-u)*size<(japan?60:85)&&Math.abs(y-v)*size*.75<34))continue;
+    const below=Math.abs(playerU-u)*size<64&&(playerV-v)*height>5&&(playerV-v)*height<54;
+    const south=v>.8||below&&v>.2;
+    if(japan){
+      // Count the pin as well as the caption. Labels can be above or below their pins.
+      const x=u*size,y=v*height,half=a.name.length*7+13;
+      const top=y-(south?42:7),bottom=y+(south?7:42);
+      if(placed.some(r=>Math.abs(r.x-x)<half+r.half&&top<r.bottom&&bottom>r.top))continue;
+      placed.push({x,half,top,bottom});
+    }else if(broad){
+      if(placed.some(([x,y])=>Math.abs(x-u)*size<85&&Math.abs(y-v)*size*.75<34))continue;
       placed.push([u,v]);
     }
     const b=document.createElement('button');
     b.style.left=u*100+'%';b.style.top=v*100+'%';
     b.className=(a.houses?'hamlet':'scenic')+(a===spot?' chosen':'')+(a===villages[target?.regionId]?' activeMail':'');
-    const below=Math.abs(playerU-u)*size<64&&(playerV-v)*size*.75>5&&(playerV-v)*size*.75<54;
-    b.classList.toggle('south',v>.8||below&&v>.2);
+    b.classList.toggle('south',south);
     const distant=japan||a.remote||outlooks.includes(a)||a===summitStop;
     b.classList.toggle('compact',(!distant&&view.rx>6900)||Math.min(u,1-u)*size<Math.min(49,size*.13));
     b.textContent=b.title=a.name;b.ariaPressed=String(a===spot);
@@ -510,13 +519,45 @@ function showChart(game,origin,spot,ship,spots,choose,target,leg){
   };
   view.draw();
 }
-function portChart(game,selected){
+function japanDestinations(game,selected,route,nearby){
+ const search=$('jpSearch'),tabs=$('jpTypes');
+ if(!selected){
+  game.atlas.category=route?.airport?'airports':'near';
+  search.value='';
+ }
+ const type=game.atlas.category;
+ const chooseType=next=>{
+  search.value='';
+  game.atlas.category=next;
+  portChart(game,selected||route||nearby[0],true);
+ };
+ for(const button of tabs.children){
+  button.ariaPressed=String(button.dataset.places===type);
+  button.onclick=()=>chooseType(button.dataset.places);
+ }
+ const all=type==='near'?nearby:japan[type];
+ search.placeholder=type==='seats'?'都道府県・都市名':'地名・空港名・空港コード';
+ search.oninput=()=>portChart(game,selected||route||nearby[0],true);
+ search.onkeydown=e=>{
+  if(e.isComposing)return;
+  if(e.key==='Enter'){
+   e.preventDefault();
+   $('portList').querySelector('button[data-jp]')?.click();
+  }
+ };
+ const results=search.value.trim()?all.filter(q=>destinationMatch(q,search.value)):all;
+ set('jpCount',results.length+'件');
+ return results;
+}
+function portChart(game,selected,resetList=false){
   const {p,nest}=game,a=nest.estate.dock,home=nest.data;
   const ship=game.chartShip,origin=ship?a:p;
-  const sites=(japan?japan.sites.slice():ship?[...ports.filter(q=>q!==atPort(home.x,home.z)),summitStop]:destinations.slice()).concat(japan?[]:farSpots)
+  const nearby=(japan?[...japan.sites,...japan.airports]:ship?[...ports.filter(q=>q!==atPort(home.x,home.z)),summitStop]:destinations.slice()).concat(japan?[]:farSpots)
     .sort((u,v)=>distance(origin,u)-distance(origin,v));
   const route=ship?a.route:p.guide;
-  const spot=selected||(ship?route:route?.survey&&route)||sites[0];
+  const spot=selected||(ship?route:route?.survey&&route)||nearby[0];
+  $('jpFinder').hidden=!japan;
+  const sites=japan?japanDestinations(game,selected,route,nearby):nearby;
   const points=japan?sites:ship?[...sites,...outlooks.slice(1)]:sites;
   showChart(game,origin,spot,ship,points,q=>{
     if(ship&&outlooks.includes(q))game.atlas.pick(q);
@@ -568,23 +609,34 @@ function portChart(game,selected){
   const list=$('portList');
   const scroll=list.scrollTop;
   list.replaceChildren();
-  if(!ship&&a){
+  if(!ship&&a&&(!japan||game.atlas.category==='near'&&!$('jpSearch').value)){
     const back=document.createElement('button'),label=document.createElement('small');
     back.textContent='飛行船に戻る';label.textContent='迎えを呼ばずに';
     back.style.setProperty('--port','#36b795');
     back.onclick=()=>{$('worldMap').close();game.returnHome(true)};
     back.append(label);list.append(back);
   }
+  if(japan&&!sites.length){
+    const empty=document.createElement('p');
+    empty.textContent='見つかりません。検索する文字を減らしてみてください。';
+    list.append(empty);
+  }
   const ranges=[];
   for(const q of sites){
     const b=document.createElement('button'),d=document.createElement('small');
     b.style.setProperty('--port','#'+(q.tint??0x418ca3).toString(16).padStart(6,'0'));
-    b.textContent=q.name;b.ariaPressed=String(q===spot);
+    if(japan){
+      const label=document.createElement('span'),detail=document.createElement('em');
+      label.textContent=q.name;
+      detail.textContent=[q.pref||'山梨県・静岡県',q.name==='東京'?'新宿区':q.iata,q.name==='礼文空港'?'休止中':''].filter(Boolean).join(' ・ ');
+      label.append(detail);b.append(label);b.dataset.jp=q.name;
+    }else b.textContent=q.name;
+    b.ariaPressed=String(q===spot);
     if(q.name!==summit.name)ranges.push([q,d]);
     d.textContent=q===a.port?'停泊中':q.name===summit.name?'標高 8,850 m':range(distance(origin,q));
     b.append(d);b.onclick=()=>{game.atlas.fit(q);portChart(game,q)};list.append(b);
   }
-  list.scrollTop=selected?scroll:0;
+  list.scrollTop=selected&&!resetList?scroll:0;
   set('spotName',spot.name);
   const label=japan?'標高 '+Math.round(japan.height(spot.x,spot.z)).toLocaleString('ja-JP')+' m':spot===summitStop||spot===landmarks[9]?'標高 8,850 m':
     ship?(spot.waypoint?'上空で停止':'標高 '+spot.y+' m'):'ミャウルで飛行';
