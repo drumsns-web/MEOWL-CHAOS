@@ -2,6 +2,12 @@ import {japan,HALF_X,HALF_Z,clamp} from './valley.mjs';
 
 const minZoom=1,maxZoom=8192,overview=HALF_X/5376;
 
+// The current flight can be a saved copy of a site or a manually picked point.
+// Compare metres, since different pins can share the same nearby town name.
+export function sameLocation(a,b){
+  return !!a&&!!b&&Math.hypot(a.x-b.x,a.z-b.z)<1;
+}
+
 // Coordinates on the board are fractions, independent of CSS size and pixel ratio.
 export class AtlasView{
   constructor(){this.center({x:0,z:0},minZoom)}
@@ -15,6 +21,11 @@ export class AtlasView{
   }
   project(point){return [.5+(point.x-this.x)/(2*this.rx),.5+(point.z-this.z)/(2*this.rz)]}
   world(u,v){return {x:this.x+(2*u-1)*this.rx,z:this.z+(2*v-1)*this.rz}}
+  frameRoute(origin,goal){
+    // Leave room for both labels, including when heading north on a phone.
+    const zoom=Math.min(1024,1.46*HALF_X/Math.abs(origin.x-goal.x),1.1*HALF_Z/Math.abs(origin.z-goal.z));
+    this.center({x:(origin.x+goal.x)/2,z:(origin.z+goal.z)/2},2**Math.floor(Math.log2(zoom)));
+  }
   fit(point){
     const [u,v]=this.project(point);
     if(u<.09||u>.91||v<.12||v>.88)this.center(point);

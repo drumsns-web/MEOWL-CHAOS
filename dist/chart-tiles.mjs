@@ -94,7 +94,16 @@ export class ChartTiles{
   if(this.key===key)return;
   this.key=key;
   clearTimeout(this.timer);
-  this.tiles=chartPlan(view,kind);
+  const next=chartPlan(view,kind);
+  const frame=[view.x,view.z,view.zoom].join();
+  // Only reuse the old background at exactly the same map coordinates.
+  // Never retain the course or markers: they are drawn live over both layers.
+  this.previous=next.length&&this.frame===frame&&this.layer!==kind&&
+    this.tiles.length&&this.tiles.every(t=>this.cache.has(t.key))?this.tiles:null;
+  this.frame=frame;
+  this.layer=kind;
+  this.blendStart=null;
+  this.tiles=next;
   const wanted=new Set(this.tiles.map(t=>t.key));
   for(const [id,task] of this.active){
    if(!wanted.has(id)){task.abort();this.active.delete(id)}
@@ -102,7 +111,7 @@ export class ChartTiles{
   // Reuse neighbours during short pans. Limit retained image memory.
   for(const [id,image] of this.cache){
    if(this.cache.size<=48)break;
-   if(!wanted.has(id)){image.close();this.cache.delete(id)}
+   if(!wanted.has(id)&&!this.previous?.some(t=>t.key===id)){image.close();this.cache.delete(id)}
   }
   if(!this.tiles.length){
    this.status.textContent=kind==='terrain'?'':view.zoom<minimum[kind]?
@@ -115,7 +124,14 @@ export class ChartTiles{
  progress(){
   const count=this.tiles.filter(t=>this.cache.has(t.key)).length;
   const done=this.tiles.every(t=>this.cache.has(t.key)||t.failed);
-  const msg=!done?'読込中…':count===this.tiles.length?'':count?'未取得部分は地形を表示':'取得できません・地形を表示';
+  if(done&&this.previous){
+   if(count===this.tiles.length&&!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+    this.blendStart=performance.now();
+   else this.previous=null;
+   this.repaint();
+  }
+  const loading=this.kind==='ort'?'航空写真を読込中…':'標準地図を読込中…';
+  const msg=!done?loading:count===this.tiles.length?'':count?'未取得部分は地形を表示':'取得できません・地形を表示';
   if(this.status.textContent!==msg)this.status.textContent=msg;
  }
  pump(){
@@ -134,10 +150,7 @@ export class ChartTiles{
    const image=await createImageBitmap(await response.blob());
    if(this.active.get(key)!==task){image.close();return}
    this.cache.set(key,image);
-   if(!this.redraw)this.redraw=requestAnimationFrame(()=>{
-    this.redraw=0;
-    if(this.view.tiles===this)this.view.draw(true,true);
-   });
+   if(!this.previous)this.repaint();
   }catch{
    if(this.active.get(key)===task){
     const tile=this.tiles.find(t=>t.key===key);
@@ -152,11 +165,32 @@ export class ChartTiles{
    }
   }
  }
+ repaint(){
+  if(!this.redraw)this.redraw=requestAnimationFrame(()=>{
+   this.redraw=0;
+   if(this.view.tiles===this)this.view.draw(true,true);
+  });
+ }
  paint(ctx){
   this.plan();
+  if(this.previous){
+   const phase=this.blendStart===null?0:Math.min(1,(performance.now()-this.blendStart)/180);
+   if(phase<1){
+    this.drawLayer(ctx,this.previous);
+    if(this.blendStart===null)return;
+    this.drawLayer(ctx,this.tiles,phase);
+    this.repaint();
+    return;
+   }
+   this.previous=null;
+  }
+  this.drawLayer(ctx,this.tiles);
+ }
+ drawLayer(ctx,tiles,opacity=1){
   const {width,height}=ctx.canvas,scale=width/(2*this.view.rx);
   ctx.save();
-  for(const t of this.tiles){
+  ctx.globalAlpha=opacity;
+  for(const t of tiles){
    const image=this.cache.get(t.key);
    if(!image)continue;
    const [u,v]=this.view.project(t.centre);

@@ -1,5 +1,5 @@
 import {ChartTiles,mapLink} from './chart-tiles.mjs';
-import {AtlasView,bindAtlas} from './atlas.mjs';
+import {AtlasView,bindAtlas,sameLocation} from './atlas.mjs';
 import {English} from './english.mjs';
 import {Twilight} from './twilight.mjs';
 import {MarketDesk,patrolReward} from './market.mjs';
@@ -356,7 +356,7 @@ function mapBase(c,p,map,nest,local,target,view,pilot=null,incident=null){
   };
   if(target)line(p,visitRoute(target),'#ffcf54',4);
   if(incident&&local)line(p,incident.pos,'#ffbad3',3);
-  if(p.guide&&(!target||p.guide.home!==target))line(p,p.guide,'#fff',3);
+  if(p.guide&&(local||!japan||!p.guide.survey)&&(!target||p.guide.home!==target))line(p,p.guide,'#fff',3);
   if(local&&nest.estate.dock){
     const ship=nest.estate.dock;
     if(nav)line(nav.from,ship,'#7af8fb',4);
@@ -412,8 +412,9 @@ function mapBase(c,p,map,nest,local,target,view,pilot=null,incident=null){
   c.lineJoin='round';c.strokeStyle='#173353';c.lineWidth=6;c.fillStyle='#ff5342';
   c.beginPath();c.moveTo(0,-17);c.lineTo(12,12);c.lineTo(0,7);c.lineTo(-12,12);c.closePath();c.stroke();c.lineWidth=3;c.strokeStyle='#fff';c.stroke();c.fill();c.restore();
 }
-function atlasPins(view,p,spots,spot,target,choose){
-  set('atlasExtent','北が上　'+(HALF_X/500).toLocaleString('ja-JP')+' × '+(HALF_Z/500).toLocaleString('ja-JP')+' km');
+function atlasPins(view,p,spots,spot,target,choose,goal){
+  const side=n=>Number((n/500).toFixed(2)).toLocaleString('ja-JP');
+  set('atlasExtent','北が上　'+side(view.rx)+' × '+side(view.rz)+' km');
   const pins=$('atlasPins');
   const [playerU,playerV]=view.project(p);
   pins.replaceChildren();
@@ -422,7 +423,7 @@ function atlasPins(view,p,spots,spot,target,choose){
   const height=$('atlasChart').clientHeight||size*.75;
   if(japan){
     const major='富士山 札幌 東京 大阪 福岡 那覇 仙台 名古屋 広島 新潟 鹿児島 金沢 羽田空港 新千歳空港 那覇空港 福岡空港 関西国際空港 仙台空港 中部国際空港'.split(' ');
-    spots=[spot,...major.map(name=>spots.find(q=>q.name===name)),...spots].filter(Boolean);
+    spots=[spot,goal,...major.map(name=>spots.find(q=>q.name===name)),...spots].filter(Boolean);
   }
   const broad=view.rx>8700;
   if(!japan&&broad)spots=[spot,...spots.filter(q=>q!==spot)];
@@ -430,13 +431,18 @@ function atlasPins(view,p,spots,spot,target,choose){
     const [u,v]=view.project(a);
     if(u<0||u>1||v<0||v>1)continue;
     const below=Math.abs(playerU-u)*size<64&&(playerV-v)*height>5&&(playerV-v)*height<54;
-    const south=v>.8||below&&v>.2;
+    let south=v>.8||below&&v>.2;
     if(japan){
       // Count the pin as well as the caption. Labels can be above or below their pins.
       const x=u*size,y=v*height,half=a.name.length*7+13;
-      const top=y-(south?42:7),bottom=y+(south?7:42);
-      if(placed.some(r=>Math.abs(r.x-x)<half+r.half&&top<r.bottom&&bottom>r.top))continue;
-      placed.push({x,half,top,bottom});
+      const blocked=above=>placed.some(r=>Math.abs(r.x-x)<half+r.half&&
+        y-(above?42:7)<r.bottom&&y+(above?7:42)>r.top);
+      if(blocked(south)){
+        // On small screens the flight destination can be close to the preview.
+        if(a!==goal||blocked(!south)||(south?y+42>height:y<42))continue;
+        south=!south;
+      }
+      placed.push({x,half,top:y-(south?42:7),bottom:y+(south?7:42)});
     }else if(broad){
       if(placed.some(([x,y])=>Math.abs(x-u)*size<85&&Math.abs(y-v)*size*.75<34))continue;
       placed.push([u,v]);
@@ -444,6 +450,7 @@ function atlasPins(view,p,spots,spot,target,choose){
     const b=document.createElement('button');
     b.style.left=u*100+'%';b.style.top=v*100+'%';
     b.className=(a.houses?'hamlet':'scenic')+(a===spot?' chosen':'')+(a===villages[target?.regionId]?' activeMail':'');
+    if(sameLocation(a,goal))b.classList.add('flyingTo');
     b.classList.toggle('south',south);
     const distant=japan||a.remote||outlooks.includes(a)||a===summitStop;
     b.classList.toggle('compact',(!distant&&view.rx>6900)||Math.min(u,1-u)*size<Math.min(49,size*.13));
@@ -508,11 +515,21 @@ function showChart(game,origin,spot,ship,spots,choose,target,leg){
       c.stroke();c.restore();
     };
     if(leg){path(leg,'#8947179e',6);path(leg,'#fff2a2',3.5,[8,6])}
-    if(japan)path([origin,spot],'#0b223bc7',7);
-    path([origin,spot],japan?'#ffe49c':'#0f526f',japan?3.5:5,[10,8]);
+    const goal=japan&&game.atlasFlying()?(ship?nest.estate.dock.route:p.guide):null;
+    if(goal){
+      path([origin,goal],'#083746',10);
+      path([origin,goal],'#5ffff1',5);
+      const [u,v]=view.project(goal);
+      c.save();c.beginPath();c.arc(u*c.canvas.width,v*c.canvas.height,9,0,2*Math.PI);
+      c.fillStyle='#5ffff1';c.fill();c.strokeStyle='#083746';c.lineWidth=4;c.stroke();c.restore();
+    }
+    if(japan&&!sameLocation(goal,spot)){
+      path([origin,spot],'#30200e',9,[15,9]);
+      path([origin,spot],'#ffda54',5,[15,9]);
+    }else if(!japan)path([origin,spot],'#0f526f',5,[10,8]);
     if(live)atlasArrow(view,p);
     if(terrainOnly)return;
-    atlasPins(view,p,spots,spot,target,choose);
+    atlasPins(view,p,spots,spot,target,choose,goal);
     const pin=$('mapPin'),[u,v]=view.project(spot);
     pin.hidden=!!japan||!spot.waypoint||u<0||u>1||v<0||v>1;
     pin.classList.toggle('north',v<.16);
@@ -565,6 +582,14 @@ function portChart(game,selected,resetList=false){
     external.href=mapLink(spot);
     external.title=spot.name+'を Google マップで開く（別タブ）';
     external.ariaLabel=external.title;
+    // Inspect or return to a destination without issuing another flight command.
+    $('jpCourse').onclick=()=>{
+      const goal=ship?a.route:p.guide;
+      if(!game.atlasFlying()||!goal)return;
+      if(game.atlas.tiles.kind==='terrain')game.atlas.frameRoute(origin,goal);
+      else game.atlas.tiles.focus(goal);
+      portChart(game,goal);
+    };
   }
   const sites=japan?japanDestinations(game,selected,route,nearby):nearby;
   const points=japan?sites:ship?[...sites,...outlooks.slice(1)]:sites;
@@ -658,6 +683,18 @@ function portChart(game,selected,resetList=false){
     for(const [q,d] of ranges){
       const value=q===a.port?'停泊中':range(distance(origin,q));
       if(d.textContent!==value)d.textContent=value;
+    }
+    if(japan){
+      const goal=ship?a.route:p.guide;
+      const navigating=game.atlasFlying();
+      $('jpCourse').hidden=$('jpRole').hidden=!navigating;
+      if(navigating){
+        const selected=sameLocation(spot,goal);
+        set('jpGoal',goal.name);
+        set('jpRemaining','残り '+range(distance(origin,goal)));
+        set('jpRole',selected?'目的地':'候補');
+        $('jpRole').classList.toggle('candidate',!selected);
+      }
     }
     cancel.hidden=!(ship?a.route:p.guide);
   };
@@ -1127,7 +1164,7 @@ export class Roam{
     v.elapsed=0;
     // Keep the chart fixed during a gesture, including when picking another
     // destination. Only update moving symbols, the route and the distances.
-    v.draw(true,true);
+    v.draw(this.atlasFlying(),true);
     v.ranges();
     if(!this.atlasFlying())set('atlasHeading','到着しました');
   }
@@ -1151,6 +1188,7 @@ export class Roam{
     $('worldMap').classList.toggle('portMap',simple);
     $('portPanel').hidden=!simple;
     $('navHint').hidden=!simple||!!japan;
+    $('jpCourse').hidden=$('jpRole').hidden=true;
     $('jpLayers').hidden=$('jpCredits').hidden=!japan;
     if(japan){
       const tiles=new ChartTiles(this.atlas,$('jpLayers'),$('jpTileStatus'));
@@ -1158,7 +1196,10 @@ export class Roam{
       $('worldMap').addEventListener('close',()=>tiles.close(),{once:true});
     }
     set('atlasHeading',this.atlasFlying()?'自動飛行中':this.chartShip?'飛行船の自動運転':simple?'ミャウルの飛行マップ':'空の旅マップ');
-    if(!japan&&this.piloting)this.atlas.center(this.p,1);
+    if(japan&&this.atlasFlying()){
+      const origin=this.chartShip?this.nest.estate.dock:this.p;
+      this.atlas.frameRoute(origin,this.chartShip?origin.route:origin.guide);
+    }else if(!japan&&this.piloting)this.atlas.center(this.p,1);
     else this.atlas.locate(this.p);
     $('worldMap').showModal();
     if(simple)portChart(this);

@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {projectJapan,coordinatesJapan} from '../dist/japan.mjs';
-import {AtlasView} from '../dist/atlas.mjs';
+import {AtlasView,sameLocation} from '../dist/atlas.mjs';
 import {ChartTiles,chartPlan,mapLink} from '../dist/chart-tiles.mjs';
 
 const locations=[[35.69389,139.70361],[35.54968,139.78696],[43.06,141.35],[26.21,127.68],[35.36063,138.72736]];
@@ -83,4 +83,67 @@ test('The game links the GSI tile catalogue and credits processed sources in the
  assert.ok(credits.includes('https://maps.gsi.go.jp/development/ichiran.html'));
  for(const label of ['国土地理院','標高タイル','標準地図','オルソ画像','加工','国土地理院最適化ベクトルタイル','PLATEAU','localgovjp','OurAirports'])assert.ok(credits.includes(label));
  assert.ok(!html.includes('maps.googleapis.com'));
+});
+
+test('Route framing includes the aircraft and destination at both local and national scales',()=>{
+ const view=new AtlasView();
+ const hnd=projectJapan(...locations[1]);
+ for(const origin of [hnd,...locations.map(q=>projectJapan(...q)),projectJapan(35.06,138.71)]){
+  view.frameRoute(origin,hnd);
+  for(const p of [origin,hnd]){
+   const [u,v]=view.project(p);
+   assert.ok(u>=.13&&u<=.87&&v>=.22&&v<=.78);
+  }
+  assert.ok(view.zoom>=1&&view.zoom<=1024);
+ }
+ assert.ok(sameLocation(hnd,{...hnd,name:'copy'}));
+ assert.ok(!sameLocation({...hnd,name:'Tokyo'},{...hnd,x:hnd.x+100,name:'Tokyo'}));
+ assert.ok(!sameLocation(null,hnd));
+});
+
+test('Layer changes retain only the map at the current location and discard failed coverage',()=>{
+ const view=new AtlasView();
+ view.center(projectJapan(...locations[0]),1024);
+ const tiles=new ChartTiles(view,{querySelectorAll:()=>[]},{});
+ tiles.repaint=()=>{};
+ try{
+  tiles.kind='std';
+  tiles.plan();
+  const standard=tiles.tiles;
+  for(const tile of standard)tiles.cache.set(tile.key,{close(){}});
+  tiles.kind='ort';
+  tiles.plan();
+  assert.equal(tiles.previous,standard);
+  assert.match(tiles.status.textContent,/航空写真/);
+  for(const tile of tiles.tiles)tile.failed=true;
+  tiles.progress();
+  assert.equal(tiles.previous,null);
+  assert.match(tiles.status.textContent,/地形/);
+  tiles.kind='std';tiles.plan();
+  tiles.kind='ort';
+  view.center(projectJapan(...locations[2]));
+  tiles.plan();
+  assert.equal(tiles.previous,null);
+ }finally{clearTimeout(tiles.timer)}
+});
+
+test('Switching to an already available layer starts a short transition, without more requests',()=>{
+ const view=new AtlasView();
+ view.center(projectJapan(...locations[0]),1024);
+ const tiles=new ChartTiles(view,{querySelectorAll:()=>[]},{});
+ tiles.repaint=()=>{};
+ try{
+  for(const kind of ['std','ort']){
+   for(const t of chartPlan(view,kind))tiles.cache.set(t.key,{close(){}});
+   tiles.kind=kind;
+   tiles.plan();
+  }
+  assert.ok(tiles.previous);
+  assert.ok(Number.isFinite(tiles.blendStart));
+  assert.equal(tiles.active.size,0);
+  assert.equal(tiles.status.textContent,'');
+  tiles.kind='terrain';tiles.plan();
+  assert.equal(tiles.previous,null);
+  assert.equal(tiles.tiles.length,0);
+ }finally{clearTimeout(tiles.timer)}
 });

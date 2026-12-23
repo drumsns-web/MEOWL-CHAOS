@@ -192,7 +192,10 @@ export function flightImagery(urban,country){
     vec3 photo=mix(basePhoto.rgb,middlePhoto.rgb,midMix/max(.001,max(farMix,midMix)));
     photo=mix(photo,nearPhoto.rgb,closeMix/max(.001,max(farMix,max(midMix,closeMix))));
     float opacity=max(max(farMix,midMix),closeMix)*usePhoto*(1.-smoothstep(14000.,25500.,cameraPosition.y));
-    vec3 light=clamp(outgoingLight/max(diffuseColor.rgb,vec3(.045)),vec3(.22),vec3(1.32));
+    // Recover Lambert illumination without inheriting the terrain palette.
+    // The ocean's linear red is .013. A .045 divisor floor cuts it by 71%
+    // at the coarse elevation boundary, even across one continuous harbour.
+    vec3 light=clamp(outgoingLight/max(diffuseColor.rgb,vec3(.0001)),vec3(.22),vec3(1.32));
     vec3 ortho=photo*light*1.14+vec3(.014,.024,.033);
     ortho=mix(ortho,vec3(.48,.66,.84),.52*smoothstep(3200.,17600.,length(vViewPosition)));
     outgoingLight=mix(outgoingLight,ortho,opacity*.94);
@@ -201,15 +204,18 @@ export function flightImagery(urban,country){
     vec4 hydro=photoTile(tileUV*4.,surfaceMap,surfaceMarks);
     float extent=(1.-smoothstep(.176,.336,radius))*hydro.a*usePhoto;
     float offshore=(1.-dry)*(1.-smoothstep(800.,4700.,length(vViewPosition)))*usePhoto;
-    float wet=max(max(hydro.r,hydro.g)*extent,offshore*(1.-extent));
+    // Blend coverage instead of dimming the water midway through a tile fade.
+    // Only the valid part of a mask may influence the water or its colour.
+    float coverage=min(hydro.r+hydro.g,1.);
+    float wet=mix(offshore,coverage,extent);
     // A clipped polygon can partially cover its last pixel even at sea.
-    wet=mix(wet,max(wet,offshore),smoothstep(.12,.83,hydro.g));
+    wet=mix(wet,max(wet,offshore),extent*smoothstep(.12,.83,hydro.g));
     float street=hydro.b*extent*(1.-smoothstep(340.,1450.,length(vViewPosition)));
     outgoingLight=mix(outgoingLight,vec3(.23,.24,.245)*light,street*.39);
     if(wet>.012){
      vec3 eye=normalize(vViewPosition);
      float glancing=pow(1.-clamp(abs(dot(eye,viewMatrix[1].xyz)),0.,1.),3.);
-     float salt=max(hydro.g,offshore*(1.-extent));
+     float salt=mix(1.,hydro.g/max(.001,coverage),extent);
      float t=waveTime;
      vec2 q=mat2(.68,-.73,.73,.68)*groundUV;
      float swell=texture2D(grainMap,vec2(.43,1.17)*q+vec2(.002,.014)*t).r;
