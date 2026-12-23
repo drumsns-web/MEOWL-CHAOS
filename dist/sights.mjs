@@ -1,0 +1,289 @@
+import * as T from './vendor/three.module.min.js';
+import {bake,box,cyl,shape} from './village.mjs';
+import {forts,spires} from './castle-data.mjs';
+
+// Visible tiers, not internal storeys. Ruins without a standing keep
+// have earthworks, stonework or enclosures only.
+const tiers={3:3,4:3,12:5,23:3,29:5,36:2,39:3,42:3,43:3,44:5,45:3,47:3,50:3,54:5,59:5,62:3,64:4,68:2,70:5,71:5,73:5,74:4,78:3,79:5,81:3,82:4,83:3,84:4,90:3,91:5,92:3,105:3,122:3,130:3,134:3,138:3,141:4,144:4,148:3,149:3,158:3,161:3,164:2,181:4,185:5,191:5};
+const trim={13:3,31:3,118:3,132:3,151:3,35:2,58:3,77:3,27:2,41:2,85:2};
+const intact=[4,29,36,43,50,59,64,68,78,81,83,84];
+const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+const key=(x,z)=>Math.floor(x/2048)*4096+Math.floor(z/2048);
+function inset(q,u,v,h,d){
+ const raw=q.data;
+ if(!raw)return h;
+ const x=u*32-.5-q.i+16,z=v*32-.5-q.j+16;
+ const edge=Math.min(x,z,32-x,32-z);
+ if(edge<=0)return h;
+ if(!q.grid){
+  const s=atob(raw),grid=q.grid=new Int16Array(1089);
+  for(let i=0,k=0,y=0;i<s.length;){
+   let b,n=0,j=0;
+   do{b=s.charCodeAt(i++);n|=(b&127)<<j;j+=7}while(b&128);
+   y+=(n>>1)^-(n&1);grid[k++]=y;
+  }
+ }
+ const a=Math.floor(x),b=Math.floor(z),k=a+b*33,g=q.grid;
+ const row=i=>g[i]+(g[i+1]-g[i])*(x-a);
+ const sample=row(k)*(1-z+b)+row(k+33)*(z-b);
+ const t=smooth((d-q.flat)/28);
+ return h+(g[544]*(1-t)+sample*t-h)*smooth(edge/5);
+}
+export function monuments(project,height){
+ const bins=new Map(),castles=[],sights=[];
+ function add(list,id,name,pref,lat,lon,kindLabel,aliases,extra){
+  const q={...project(lat,lon),id,name,pref,kindLabel,aliases,landmark:true,waypoint:true,tint:0xb09651,...extra};
+  list.push(q);
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+   const k=key(q.x+i*2048,q.z+j*2048);
+   if(!bins.has(k))bins.set(k,[]);
+   bins.get(k).push(q);
+  }
+ }
+ for(const [id,name,pref,lat,lon,aliases,type,data] of forts){
+  const kind=intact.includes(id)?'現存天守':tiers[id]?'天守・天守風建築':trim[id]?'櫓':id===53||id===100?'御殿':id===2||id===129?'星形の城郭':'城跡・史跡';
+  add(castles,id,name,pref,lat,lon,kind,aliases+' '+kind+' '+name+'跡 '+(id===12?'鶴ヶ城':id===8?'青葉城':id===54?'大坂城':''),{
+   data,type,i:Math.floor(2097152*(.5+lon/360)),j:Math.floor(2097152*(.5-Math.asinh(Math.tan(lat*Math.PI/180))/(2*Math.PI))),
+   flat:id===2?140:id===129?74:type==='山城'?23:48,range:id===2?222:id===129?124:78});
+ }
+ for(const [id,name,pref,lat,lon,h] of spires)add(sights,id,name,pref,lat,lon,'展望施設',id===211?'中部電力 MIRAI TOWER':'',{h,range:65});
+ const all=castles.concat(sights);
+ function relief(x,z,u,v,h){
+  const candidates=bins.get(key(x,z));
+  if(candidates)for(const q of candidates)if(Math.abs(x-q.x)<580&&Math.abs(z-q.z)<580)
+   h=inset(q,u,v,h,Math.hypot(x-q.x,z-q.z));
+  return h;
+ }
+ function reserve(x,z,r=0){
+  const list=bins.get(key(x,z));
+  return list?.some(q=>(q.x-x)**2+(q.z-z)**2<(q.range+r)**2);
+ }
+ function init(){
+  for(const q of all){
+   q.base=height(q.x,q.z);
+   const h=q.h||((tiers[q.id]||trim[q.id]||0)*7+10),d=q.h?Math.max(180,h*1.48):q.range>90?380:125;
+   q.y=q.base+Math.max(130,h+80);
+   const x=q.x+d*.55,z=q.z+d*.835;
+   q.preview={x,z,y:Math.max(height(x,z)+37,q.base+(q.h?h*.66+12:q.range>90?170:h*.57+18)),yaw:Math.atan2(.55,-.835)};
+  }
+ }
+ function floor(x,z,flight){
+  const list=bins.get(key(x,z));let top=-Infinity;
+  if(list)for(const q of list){
+   const dx=x-q.x,dz=z-q.z,d=Math.hypot(dx,dz);
+   if(flight)top=Math.max(top,q.base+(q.h||55)-.38*Math.max(0,d-q.range-24));
+   else if(d<q.range){
+    if(!q.sample)make(q);
+    top=Math.max(top,q.base+q.sample(dx,dz));
+   }
+  }
+  return top;
+ }
+ function attach(scene,soft){
+  return p=>{
+   for(const q of all){
+    const draw=Math.hypot(q.x-p.x,q.z-p.z,q.base-p.y)<(soft?2800:12500);
+    if(draw){
+     if(!q.root)make(q);
+     if(q.root.parent!==scene)scene.add(q.root);
+     q.root.visible=true;
+    }else if(q.root?.parent===scene){
+     q.root.removeFromParent();q.root.children[0].geometry.dispose();q.root=q.sample=null;
+    }
+   }
+  };
+ }
+ return {castles,sights,relief,reserve,init,attach,floor};
+}
+
+// Index the actual top triangles in local metres, so a roof can be landed
+// on at the eaves, ridge or steps without treating an entire site as a box.
+function roofIndex(geo){
+ const cells=new Map(),pos=geo.attributes.position,idx=geo.index.array;
+ for(let k=0;k<idx.length;k+=3){
+  const a=idx[k],b=idx[k+1],c=idx[k+2],x=pos.getX(a),z=pos.getZ(a),y=pos.getY(a);
+  const bx=pos.getX(b)-x,bz=pos.getZ(b)-z,cx=pos.getX(c)-x,cz=pos.getZ(c)-z;
+  const det=bx*cz-bz*cx;if(det>=-1e-6)continue;
+  const plane=[x,z,y,cz/det,-cx/det,-bz/det,bx/det,pos.getY(b)-y,pos.getY(c)-y];
+  for(let i=Math.floor((x+Math.min(0,bx,cx))/8);i<=Math.floor((x+Math.max(0,bx,cx))/8);i++)
+   for(let j=Math.floor((z+Math.min(0,bz,cz))/8);j<=Math.floor((z+Math.max(0,bz,cz))/8);j++){
+    const id=i*128+j;
+    if(!cells.has(id))cells.set(id,[]);
+    cells.get(id).push(plane);
+   }
+ }
+ return (x,z)=>{
+  let top=-Infinity;
+  const planes=cells.get(Math.floor(x/8)*128+Math.floor(z/8));
+  if(planes)for(const t of planes){
+   const a=x-t[0],b=z-t[1],u=a*t[3]+b*t[4],v=a*t[5]+b*t[6];
+   if(u>=-1e-5&&v>=-1e-5&&u+v<1.00001)top=Math.max(top,t[2]+u*t[7]+v*t[8]);
+  }
+  return top;
+ };
+}
+function make(q){
+ const g=q.root=new T.Group();
+ if(q.h)spire(g,q);else fort(g,q);
+ bake(g,true);q.sample=roofIndex(g.children[0].geometry);
+ g.position.set(q.x,q.base,q.z);g.name=q.name;
+}
+
+const steel=0xcad1c8,glass=0x557a8c,white=0xf9f3df,stone=0x888576,timber=0x553c2a;
+const taper=new Map();
+function slope(g,c,x,y,z,w,h,d,t){
+ if(!taper.has(t))taper.set(t,new T.CylinderGeometry(t,1,1,4,1,false,Math.PI/4));
+ shape(g,taper.get(t),c,x,y+h/2,z,w*Math.SQRT1_2,h,d*Math.SQRT1_2);
+}
+function fort(g,q){
+ const n=q.id,black=[29,64,70,73,92].includes(n);
+ const tile=n===44?0x537f73:n===100?0xbe522a:n===12?0x733d30:0x35444d;
+ const walls=n===100?0xb44124:black?0x343537:white;
+ const bank=(x,z,w,d,y,top)=>{
+  slope(g,stone,x,y-5,z,w,top-y+5,d,.8);
+  box(g,0x839453,x,top,z,w*.8,.16,d*.8);
+ };
+ function span(x,z,X,Z,c,w,y,h){
+  box(g,c,(x+X)/2,y,(z+Z)/2,w,h,Math.hypot(x-X,z-Z)+w*.19,0,Math.atan2(X-x,Z-z));
+ }
+ function keep(x,z,y,count,w,high){
+  const rise=high/count;
+  for(let i=0;i<count;i++){
+   const size=w*(1-.49*i/count),d=size*.81,lo=y+i*rise,edge=lo+rise*.63;
+   box(g,walls,x,(lo+edge)/2,z,size,edge-lo,d);
+   const roofWidth=size+3;
+   if(n===23&&i===count-1&&w===20){
+    const deck=size+2.7,side=d+2.7;
+    box(g,0x494339,x,lo+.17,z,deck,.34,side);
+    for(const s of [-1,1]){
+     box(g,timber,x,lo+1.32,z+s*side/2,deck+.18,.17,.19);
+     box(g,timber,x+s*deck/2,lo+1.32,z,.19,.17,side);
+     for(let m=-6;m<=6;m++){
+      box(g,timber,x+m*deck/12,lo+.8,z+s*side/2,.13,1.12,.13);
+      box(g,timber,x+s*deck/2,lo+.8,z+m*side/12,.13,1.12,.13);
+     }
+    }
+   }
+   for(const side of [-1,1]){
+    for(let j=-2;j<=2;j++){
+     box(g,0x202b32,x+j*size*.154,lo+.39*rise,z+side*d*.501,.067*size,.21*rise,.12);
+     box(g,0x202b32,x+side*size*.501,lo+.39*rise,z+j*d*.154,.12,.21*rise,.061*d);
+    }
+    if(i===count-1||i%2===0){
+     const vz=z+side*d*.52;
+     slope(g,i===count-1?white:walls,x,lo+.48*rise,vz,size*.52,rise*.4,2,.04);
+     for(const sign of [-1,1])box(g,tile,x+sign*size*.13,lo+.691*rise,vz,size*.32,.42,2.46,-sign*.54);
+    }
+   }
+   box(g,black?white:0xe1d6bd,x,edge-.35,z,size+.31,.35,d+.32);
+   slope(g,tile,x,edge,z,roofWidth,rise*.37,d+3,i===count-1?.11:.62);
+   box(g,tile,x,edge,z,roofWidth,.28,d+3);
+   for(const sx of [-1,1])for(const sz of [-1,1]){
+    const a=new T.Vector3(x+sx*roofWidth/2,edge+.22,z+sz*(d+3)/2);
+    const b=new T.Vector3(x+sx*roofWidth*(i===count-1?.055:.31),edge+rise*.37,z+sz*(d+3)*(i===count-1?.055:.31));
+    const m=a.clone().lerp(b,.5),v=b.sub(a);
+    box(g,0x536468,m.x,m.y,m.z,.32,v.length(),.32).quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());
+    box(g,tile,a.x-sx*.64,edge+.25,a.z,1.55,.26,.4,sx*.29);
+   }
+   if(i===count-1){
+    box(g,tile,x,lo+rise,z,size*.71,.46,.64);
+    for(const s of [-1,1])box(g,0xd8ae49,x+s*size*.32,lo+rise+.48,z,.54,1,.59,s*.35);
+   }
+  }
+ }
+ if(n===2||n===129){
+  const r=n===2?202:116;
+  for(let i=0;i<10;i++){
+   const pt=j=>[Math.sin(j*Math.PI/5)*r*(j%2?.56:1),Math.cos(j*Math.PI/5)*r*(j%2?.56:1)];
+   const [x,z]=pt(i),[X,Z]=pt(i+1);
+   span(x,z,X,Z,0x437583,r*.146,1.05,2.6);
+   span(.87*x,.87*z,.87*X,.87*Z,stone,r*.097,2.1,6);
+   span(.87*x,.87*z,.87*X,.87*Z,0x779752,r*.093,5.26,.45);
+  }
+  if(n===2)keep(0,0,0,1,28,9);
+  return;
+ }
+ if(n===53||n===100){
+  bank(0,0,82,61,0,3);
+  keep(0,0,3,n===100?2:1,32,n===100?16:10);
+  for(const i of [-1,1])keep(i*24,10,3,1,14,8);
+  return;
+ }
+ const count=tiers[n]||trim[n];
+ if(count){
+  const w=trim[n]?11:n===23?20:count*3.7+8,h=n===23?27.2:n===59?31.5:n===44?36:count*6.6;
+  bank(0,0,82,68,0,2);
+  slope(g,stone,0,2,0,w+12,7,w*.81+12,.76);
+  for(let k=0;k<4;k++)slope(g,0x726f62,0,2+k*1.7,0,(w+12)*(1.01-.058*k),.18,(w*.81+12)*(1.01-.058*k),1);
+  keep(0,0,9,count,w,h);
+  for(const i of [-1,1]){
+   const x=26*i;
+   box(g,white,x,3.48,-4,2.1,3.1,34);
+   box(g,tile,x,5.17,-4,2.82,.52,34);
+   if(n===59||n===81||i===1&&[23,29,44,92].includes(n))keep(x,14,2,2,11,11);
+  }
+  if(n===23)box(g,white,18,4,10,12,4,4);
+  return;
+ }
+ const steep=q.type==='山城'||n===56,earth=[1,5,7,15,16,18,20,24,40,46,88,119,120,121].includes(n);
+ const stonework=earth?0x827b50:stone;
+ for(let i=-1;i<=1;i++){
+  const x=steep?i*26:0,z=steep?i*11:0,w=steep?39:92-i*23,d=steep?36:78-i*19;
+  const y=steep?9-4*Math.abs(i):(i+2)*2.1;
+  slope(g,stonework,x,-15,z,w,y+15,d,.8);
+  box(g,earth?0x93a65b:0x899054,x,y,z,w*.8,.15,d*.8);
+  if(!steep&&i<1)continue;
+  for(const s of [-1,1]){
+   box(g,stonework,x+s*w*.36,y+.61,z,1.8,1.4,d*.74);
+   box(g,stonework,x+s*w*.223,y+.61,z+d*.36,w*.29,1.4,1.8);
+  }
+  box(g,stonework,x,y+.6,z-d*.36,w*.74,1.3,1.9);
+  if(!earth)for(let j=-2;j<=2;j++)box(g,0xb3aa96,x+j*3.1,y+.23,z-5,1.04,.36,1.03);
+ }
+ if([21,25,69,89,97].includes(n)){
+  for(const s of [-1,1])box(g,timber,s*4,9,14,1.2,6,2.7);
+  slope(g,tile,0,12,14,14,3,7,.3);
+ }
+}
+
+function spire(g,q){
+ const n=q.id,h=q.h,red=0xc34431;
+ if([202,209,214,215,217,218,227].includes(n)){
+  function facade(x,z,y,w,d,top,c){
+   box(g,c,x,(y+top)/2,z,w,top-y,d);
+   for(let j=y+4;j<top;j+=5)box(g,steel,x,j,z,w+.22,.64,d+.22);
+   for(const s of [-1,1])box(g,steel,x+s*(w/2-1),.5*(y+top),z,2,top-y,d+1);
+  }
+  if(n===215){for(let i=0;i<19;i++)facade(0,0,i*4,103-i*5.3,24,i*4+4,glass);return}
+  if(n===217||n===227){
+   const y=n===227?148:0;
+   if(y)facade(0,0,0,79,36,y,0x80919c);
+   for(const s of [-1,1])facade(23*s,0,y,29,32,h,glass);
+   if(!y){
+    facade(0,0,h-23,75,33,h-5,steel);
+    cyl(g,glass,0,h-4,0,13,7);
+    for(const s of [-1,1])box(g,steel,s*12,63,0,3,138,4,s*.45);
+   }
+  }else if(n===209||n===214)facade(0,0,0,23,20,h,glass);
+  else for(let i=0;i<3;i++)facade(0,0,h*i/3,64-i*9,54-i*7,h*(i+1)/3,glass);
+  return;
+ }
+ const k=n===206||n===210||n===212?red:steel;
+ if(n===207)for(let i=0;i<9;i++)box(g,i%2?glass:white,0,i*4+2,0,42,4,42);
+ const deck=n===222?91:n===210?90:n===211?93:n===207?100:h*.79;
+ const r=n===222?17:n===206?10:8;
+ if(n===207||n===222)cyl(g,white,0,deck*.5,0,5.2,deck);
+ else for(let i=0;i<12;i++){
+  const a=i*Math.PI/6,angle=n===206?2.35:.45;
+  const pt=(b,l,y)=>new T.Vector3(l*Math.sin(b),y,l*Math.cos(b));
+  const p=pt(a,n===206?15:14,0);
+  for(const s of [-1,1]){
+   const b=pt(a+s*angle,r*.91,deck),m=b.clone().lerp(p,.5),d=b.clone().sub(p);
+   box(g,k,m.x,m.y,m.z,1.12,d.length(),1.12).quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());
+  }
+ }
+ cyl(g,steel,0,deck,0,r,12);
+ for(let j=-1;j<=1;j++)cyl(g,glass,0,deck+j*3.6,0,r+.2,2.65);
+ cyl(g,k,0,deck+6,0,r+1.2,1.5);
+ for(let i=0;i<6;i++)cyl(g,i%2?white:k,0,deck+(h-deck)*(i+.5)/6,0,2.2-i*.33,(h-deck)/6);
+}

@@ -716,7 +716,7 @@ export class Soar{
     // A continuous steep slope is walkable. A drop from a deck is not.
     const slopeTo=slopeFrom>0?snowfield.height(x,z):-Infinity;
     const onSlope=slopeTo>0&&Math.abs(this.y-slopeFrom)<.08&&Math.abs(this.ground(x,z)-slopeTo)<.05;
-    if(this.grounded&&!onSlope&&(this.onAirship?.(this.x,this.z)||this.y>260)&&this.y-this.ground(x,z)>(this.onAirship?.(x,z)?.4:.15)){
+    if(this.grounded&&!onSlope&&(this.onAirship?.(this.x,this.z)||this.onRoof?.(this.x,this.z)&&this.y-this.ground(x,z)>1.25||this.y>260)&&this.y-this.ground(x,z)>(this.onAirship?.(x,z)?.4:.15)){
       this.grounded=false;this.rise=0;
     }
     this.x=x;this.z=z;
@@ -769,6 +769,9 @@ export class Soar{
       // Keep obstacle avoidance for trees, roofs and ships, while allowing
       // contact with the snow even when the slope rises into the flight path.
       if(snowLanding&&Math.abs(surface-snowfield.height(ax,az))<.05)continue;
+      // In manual flight near a roof the side collision already stops the
+      // bird. Do not pull it up to the tip of a nearby mast.
+      if(!q&&this.onRoof?.(ax,az)&&surface>top+.4)continue;
       const ahead=surface+1;
       if(ahead>this.y&&Math.abs(this.speed)>.2&&(!landing||ahead>top+2))lift=Math.max(lift,(ahead-this.y)/t);
     }

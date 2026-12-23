@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {group,box,ball,cyl,shape,bake} from './village.mjs';
-import {keyName,showControls} from './bindings.mjs';
+import {keyName,showControls,pirateRaids} from './bindings.mjs';
 
 const navy=0x15394c,brass=0xffbe53,blue=0x20b7be,cream=0xffefd2,coal=0x27243f;
 const cone=new T.ConeGeometry(1,1,9),orb=new T.SphereGeometry(1,16,10);
@@ -954,6 +954,7 @@ function pack(parent){
 export const raidInterval=5*60;
 export class SkyGuard{
  constructor(game){
+  this.disabled=!pirateRaids;
   this.game=game;this.slot=-1;this.active=false;this.timer=0;this.patrol=0;
   this.units=[];this.effects=[];this.shots=[];
   $('raidToggle').onclick=()=>this.toggle();
@@ -1056,7 +1057,23 @@ export class SkyGuard{
    f.animate(3,t,wave,1,false,0,0,1);
   }
  }
+ setRaids(enabled){
+  if(this.disabled===!enabled)return;
+  this.disabled=!enabled;
+  this.patrol=0;
+  if(enabled)return;
+  this.game.sfx.cancelPA('combat');
+  if(this.active&&this.board?.u.captured){
+   // Keep a secured ship available for collection until the player leaves it.
+   const prize=this.board.u;
+   for(const u of this.units)if(u!==prize)u.root.visible=u.mate.root.visible=u.ink.visible=false;
+   this.units=[prize];this.peacefulPrize=true;
+   this.home.ship.inCombat=this.home.barrier.defense=false;
+   this.stopFire();
+  }else this.end();
+ }
  patrolTick(dt){
+  if(this.disabled)return;
   // Count playable time near the ship. A dismissed or defeated fleet
   // always leaves a full quiet interval before the next encounter.
   const g=this.game,a=this.home.dock;
@@ -1066,6 +1083,7 @@ export class SkyGuard{
   if(this.patrol>=raidInterval)this.toggle();
  }
  toggle(count=1+Math.floor(Math.random()*3)){
+  if(this.disabled)return this.game.toast('海賊戦はオフです。「操作・設定」で変更できます',2);
   if(this.game.prize?.active||this.game.rescue?.active)return;
   if(this.active){this.end('海賊船団が離脱しました');return}
   const g=this.game,a=this.home.dock;
@@ -1114,15 +1132,19 @@ export class SkyGuard{
   this.active=this.home.ship.inCombat=this.fleet.visible=false;
   const barrier=this.home.barrier,fx=this.game.sfx;
   fx.cancelPA('combat');
-  if(this.won>3.6)fx.announce('safe','combat');
-  if(barrier.defense&&barrier.ready&&this.home.dock.y<8000)fx.releaseAnnouncement();
+  if(!this.disabled&&!this.peacefulPrize&&this.won>3.6)fx.announce('safe','combat');
+  if(!this.disabled&&barrier.defense&&barrier.ready&&this.home.dock.y<8000)fx.releaseAnnouncement();
   barrier.defense=false;this.syncCrew();
+  this.peacefulPrize=false;
+  this.stopFire();
+  if(message)this.game.toast(message,3.4);
+ }
+ stopFire(){
   for(const o of [...this.missiles,...this.effects,...this.tracers])o.visible=false;
   this.shock=null;this.recharge=0;
   for(const u of this.units)u.burst.cloud.visible=u.flare.visible=false;
   for(const s of this.shots){s.root.visible=false;s.life=0}
   this.pack.visible=false;this.held=false;this.tap=0;this.autoReset();
-  if(message)this.game.toast(message,3.4);
  }
  autoReset(){
   this.home.ship.pods.forEach((p,i)=>{
@@ -1489,6 +1511,10 @@ export class SkyGuard{
   }
  }
  simulate(dt){
+  if(this.peacefulPrize){
+   if(!this.board)return this.end();
+   this.t+=dt;this.place(this.board.u,this.t);return;
+  }
   const g=this.game,{ship,dock:a,barrier}=this.home;
   this.t+=dt;
   if(!this.prepared&&this.t>=4.7){
@@ -1641,7 +1667,7 @@ export class SkyGuard{
   this.trigger=this.held||key.has('KeyE')||this.tap>0;
   this.tap=Math.max(0,(this.tap||0)-dt);
   if(this.active)this.simulate(dt);
-  else if(this.seated&&this.trigger)g.toast('海賊戦を開始すると射撃できます',1);
+  else if(!this.disabled&&this.seated&&this.trigger)g.toast('海賊戦を開始すると射撃できます',1);
   this.watchCrew(dt);
   if(g.inCockpit&&g.piloting)g.bridge?.radar(this,g.p.time);
   const nearby=this.boardingTarget();
@@ -1655,12 +1681,12 @@ export class SkyGuard{
     this.home.barrier.defense?'バリア '+(this.armor/10).toFixed(1)+'/2':!this.closing?'捕捉':!this.prepared?'接近':'応戦準備';
   const remaining=this.units.filter(u=>u.hp>0).length;
   const status=remaining?'黒ひげ団 '+remaining+'隻　'+state:this.board?.u.captured?'拿捕成功':'敵船を制圧';
-  const text=this.active?status+'　船体 '+this.hull+'%':'';
+  const text=this.peacefulPrize?'拿捕済み':this.active?status+'　船体 '+this.hull+'%':'';
   const show=(id,hidden,value)=>{
    const b=$(id);b.hidden=hidden;if(value&&value!==b.textContent)b.textContent=value;
   };
   show('raidPanel',!this.active&&!g.piloting&&!g.indoor?.ship&&Math.hypot(g.p.x-a.x,g.p.y-a.y,g.p.z-a.z)>180);
-  show('raidToggle',false,(this.active?'戦闘終了':'海賊戦')+' '+keyName('Digit7'));
+  show('raidToggle',this.disabled,(this.active?'戦闘終了':'海賊戦')+' '+keyName('Digit7'));
   show('gunDeck',!(g.indoor?.ship||g.piloting), (this.seated?'次の銃座':'銃座へ')+' '+keyName('Digit8'));
   const back=this.seated?(g.room?.lower?'通路へ':'船室へ'):this.board?'飛び立つ':'乗り込む';
   show('gunBack',!this.seated&&!nearby&&!this.board,back+' '+keyName('Digit9'));

@@ -158,3 +158,27 @@ test('autopilot passes the old border, brakes after a long hyper route and holds
  const loaded=dock(world,takeoff,JSON.parse(JSON.stringify(a)));
  assert.deepEqual([loaded.x,loaded.y,loaded.z],[a.x,a.y,a.z]);
 });
+
+test('The orbital grids share the same curved edge as the observer crosses a snap point',()=>{
+ const scene=new T.Scene(),material=new T.MeshBasicMaterial();
+ const move=terrainRings(scene,false,(s,g)=>{const m=new T.Mesh(g,material);s.add(m);return m},
+  (x,z)=>80*Math.sin(x*.0006+z*.0008),'orbit');
+ for(const dz of [-8,32,2150]){
+  move({x:297600,z:-210000+dz,y:100000});
+  for(let i=0;i<scene.children.length-1;i++){
+   const a=scene.children[i],b=scene.children[i+1],g=a.geometry;
+   const outside=new Set();
+   for(const idx of g.index.array.subarray(0,g.drawRange.count)){
+    const x=idx%53,z=Math.floor(idx/53);
+    if(x===0||x===52||z===0||z===52)outside.add(idx);
+   }
+   assert.equal(outside.size,104);
+   const p=g.attributes.position,h=b.geometry.attributes.position;
+   for(const k of outside){
+    const x=p.getX(k)+a.position.x-b.position.x,z=p.getZ(k)+a.position.z-b.position.z;
+    const m=26+x/(8<<i)+(26+z/(8<<i))*53;
+    assert.equal(p.getY(k),h.getY(m));
+   }
+  }
+ }
+});

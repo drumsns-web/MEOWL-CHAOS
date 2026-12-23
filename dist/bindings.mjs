@@ -71,11 +71,12 @@ export function pilotOptions(saved){
    lookInvert:saved?.lookInvert===true,wideLook:saved?.wideLook!==false
  };
 }
-export let mousePilot=pilotOptions(),flipCamera=false;
+export let mousePilot=pilotOptions(),flipCamera=false,pirateRaids=true;
 let mouse=[...mouseDefault];
 try{
   const config=JSON.parse(localStorage.getItem(store));
   flipCamera=config?.flipCamera===true;
+  pirateRaids=config?.pirateRaids!==false;
   mousePilot=pilotOptions(config?.pilot);
   const saved=config?.mouse;
   if(Array.isArray(saved)&&saved.length===3&&new Set(saved).size===3&&saved.every(c=>mouseChoices.includes(c)))mouse=saved;
@@ -128,6 +129,10 @@ export function setupKeys(refresh,compat=false){
  const grid=dialog.querySelector('.bind-list'),hint=dialog.querySelector('p');
  const message='変えたい操作を選んでキーを押してください。重複した割り当ては入れ替わります。';
  let draft,current='',opener,draftMouse,draftPilot,draftFlip;
+ let draftRaids;
+ const raids=dialog.querySelector('#pirateOption');
+ raids.hidden=compat;
+ raids.onclick=()=>{draftRaids=!draftRaids;current='';renderPilot();update('「保存」で海賊戦の設定を反映します。')};
  const flip=dialog.querySelector('#flipCamera');
  flip.hidden=compat;
  flip.onclick=()=>{draftFlip=!draftFlip;current='';renderPilot();update('「保存」で宙返りの設定を反映します。')};
@@ -137,6 +142,8 @@ export function setupKeys(refresh,compat=false){
  const sliders=pilot.querySelectorAll('input[type="range"]');
  pilot.hidden=compat;
  function renderPilot(){
+   raids.setAttribute('aria-checked',String(draftRaids));
+   raids.querySelector('b').textContent=draftRaids?'ON':'OFF';
    flip.setAttribute('aria-checked',String(draftFlip));
    flip.querySelector('b').textContent=draftFlip?'ON':'OFF';
    toggle.setAttribute('aria-checked',String(draftPilot.enabled));
@@ -212,19 +219,19 @@ export function setupKeys(refresh,compat=false){
  }
  function open(e){
   for(const code of ['KeyO','KeyK'])if(buttons.has(code))buttons.get(code).hidden=document.body.classList.contains('strolling');
-   opener=e.currentTarget;draft={...map};draftMouse=[...mouse];draftPilot={...mousePilot};draftFlip=flipCamera;
+   opener=e.currentTarget;draft={...map};draftMouse=[...mouse];draftPilot={...mousePilot};draftFlip=flipCamera;draftRaids=pirateRaids;
   renderMouse();renderPilot();current='';update();dialog.showModal();dialog.scrollTop=0;
  }
  document.getElementById('configureKeys').onclick=open;
  dialog.querySelector('.restore').onclick=()=>{
-  draft=defaults();draftMouse=[...mouseDefault];draftPilot=pilotOptions();draftFlip=false;
+  draft=defaults();draftMouse=[...mouseDefault];draftPilot=pilotOptions();draftFlip=false;draftRaids=true;
   renderMouse();renderPilot();current='';update('標準の配置に戻しました。「保存」で反映します。');
  };
  dialog.querySelector('.cancel').onclick=()=>dialog.close();
  dialog.querySelector('.save').onclick=()=>{
   map=draft;mouse=draftMouse;
-  if(!compat){mousePilot=draftPilot;flipCamera=draftFlip}
-  try{localStorage.setItem(store,JSON.stringify({...map,mouse,pilot:mousePilot,flipCamera,lookToggle:true}))}catch{}
+  if(!compat){mousePilot=draftPilot;flipCamera=draftFlip;pirateRaids=draftRaids}
+  try{localStorage.setItem(store,JSON.stringify({...map,mouse,pilot:mousePilot,flipCamera,pirateRaids,lookToggle:true}))}catch{}
   dialog.close();refresh();
  };
  dialog.onclose=()=>opener?.blur();

@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {seaCandle,candleRoofs,crossingRoofs} from './enoshima.mjs';
 import {regions} from './plateau.mjs';
 import {frame} from './imagery.mjs';
 import {group,cyl,bake} from './village.mjs';
@@ -50,7 +51,7 @@ function index(){
    if(b.top<=y)continue;
    const {min,max}=b.box;
    const d=Math.max(min.x-x,x-max.x,min.y-z,z-max.y);
-   if(flight)y=Math.max(y,b.top-.38*Math.max(0,d-25));
+   if(flight)y=Math.max(y,b.top-.38*Math.max(0,d-(b.margin??25)));
    else if(d<=0&&pointIn(b.r,x,z))y=Math.max(y,roofAt(b,x,z));
   }
   return y;
@@ -75,6 +76,7 @@ function pitched(r){
  return {rise,axis,width};
 }
 function roofAt(b,x,z){
+ if(b.slope)return b.top-b.slope(x,z);
  if(!b.gable)return b.top;
  const {axis,rise,width}=b.gable;
  return b.top-rise*Math.min(1,2*Math.abs((x-b.x)*axis.x+(z-b.z)*axis.y)/width);
@@ -164,7 +166,7 @@ function tower(scene,site,sky){
  return g;
 }
 
-export function urbanJapan(project,height){
+export function urbanJapan(project,height,lighthouse,places){
  const fixed=index(),live=index(),zones=new Map(),tiles=new Map();
  let count=0;
  for(const [baseX,baseZ,payload] of regions){
@@ -172,6 +174,7 @@ export function urbanJapan(project,height){
   for(let i=0;i<data.length;i+=9){
    const x=baseX+b.getInt16(i,true),z=baseZ+b.getInt16(i+2,true);
    const r=block(x,z,bytes[i+6],bytes[i+7],bytes[i+8]*Math.PI/256);
+   if(places?.reserve(x,z))continue;
    const obj=building(r,b.getUint16(i+4,true)/10,height,bytes[i+1]%8);
    fixed.insert(obj);
    const u=Math.floor(x/2050),v=Math.floor(z/2050),k=id(u,v);
@@ -182,9 +185,25 @@ export function urbanJapan(project,height){
  }
  const icons=[[35.65859,139.74548,333],[35.71006,139.8107,634]].map(([lat,lon,h])=>{
   const {x,z}=project(lat,lon),s=h>500?66:82;
-  const obj=building(block(x,z,s,s,0),h,height,0);fixed.insert(obj);return obj;
+  const obj=building(block(x,z,s,s,0),h,height,0);
+  for(const [level,r] of h>500?[[355,34.5],[461,19.5],[634,2]]:[[158,24.5],[259,11.5],[333,2]]){
+   const ring=Array.from({length:32},(_,i)=>new T.Vector2(x+r*Math.cos(i*Math.PI/16),z+r*Math.sin(i*Math.PI/16)));
+   const b=building(ring,level,height,0);
+   b.top=obj.top-h+level;fixed.insert(b);
+  }
+  return obj;
  });
- const floor=(x,z,flight)=>Math.max(fixed.sample(x,z,flight),live.sample(x,z,flight));
+ const candle=lighthouse?candleRoofs(lighthouse).map(({ring,h,slope})=>{
+  const b=building(ring,h,height,0);
+  b.top=height(lighthouse.x,lighthouse.z)+h;b.slope=slope;b.margin=28;
+  fixed.insert(b);return b;
+ }):[];
+ if(lighthouse)for(const {ring,top} of crossingRoofs(lighthouse)){
+  const deck=building(ring,top,height,0);
+  deck.top=top;
+  fixed.insert(deck);
+ }
+ const floor=(x,z,flight)=>Math.max(fixed.sample(x,z,flight),live.sample(x,z,flight),places?.floor(x,z,flight)??-Infinity);
  let scene,material,soft,revision=0;
  function add(x,y,zoom,records){
   const k=zoom*4294967296+id(x,y);if(tiles.has(k))return;
@@ -196,7 +215,7 @@ export function urbanJapan(project,height){
    // remain in the regional tile when the aircraft changes altitude.
    if(zoom===16&&area*.5*240000>1060)continue;
    const p=pos(u-x,v-y);
-   if(fixed.sample(p.x,p.y)>-Infinity)continue;
+   if(fixed.sample(p.x,p.y)>-Infinity||places?.reserve(p.x,p.y))continue;
    const seed=Math.abs(Math.floor(p.x*17+p.y*49))%31;
    const h=zoom===16?5.5+seed*.29:code===3103?32+seed*1.85:code===3102?11+seed*.53:code>=3111?5+seed*.15:6+seed*.22;
    const r=ring.map(t=>pos(...t));
@@ -224,9 +243,23 @@ export function urbanJapan(project,height){
  }
  function attach(parent,mat,low){
   scene=parent;material=mat;soft=low;
+  const visit=places?.attach(scene,soft);
   const landmarks=icons.map((q,i)=>tower(scene,q,i===1));
+  let beacon;
   return p=>{
    const now=performance.now();
+   visit?.(p);
+   if(candle.length){
+    const lamp=candle[2],range=Math.hypot(p.x-lamp.x,p.z-lamp.z,p.y-lamp.top);
+    if(range<(soft?2400:9500)&&!beacon){
+     beacon=seaCandle(scene,lamp,soft);
+     scene.userData.beacon=new T.Vector4(lamp.x,beacon.position.y+51.3,lamp.z,0);
+    }
+    if(beacon){
+     beacon.visible=range<(soft?2400:9500);
+     scene.userData.beacon.w=beacon.visible?Math.max(0,1-Math.abs(now%10000-500)/360):-1;
+    }
+   }
    for(const {mesh} of tiles.values())if(mesh)mesh.material.opacity=Math.min(1,(now-mesh.userData.born)/850);
    for(const [i,m] of landmarks.entries())m.visible=Math.hypot(icons[i].x-p.x,icons[i].z-p.z,p.y)<19700;
    for(const zone of zones.values()){
@@ -248,7 +281,7 @@ export function urbanJapan(project,height){
   }
   for(const zone of zones.values())if(Math.abs(zone.x-p.x)<3900&&Math.abs(zone.z-p.z)<3900)group(zone.blocks);
   for(const tile of tiles.values())group(tile.blocks);
-  group(icons);
+  group(icons);group(candle);
  }
  return {floor,add,trim,attach,nearby,covered:(x,y)=>!!tiles.get(14*4294967296+id(x,y))?.blocks.length,get revision(){return revision},has:k=>tiles.has(k),count,
   get loaded(){return tiles.size},get liveCount(){let n=0;for(const t of tiles.values())n+=t.blocks.length;return n}};

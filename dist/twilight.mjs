@@ -20,7 +20,7 @@ uniform vec3 homes[4],lamp,nest;
 uniform vec3 airship;
 uniform mat3 hullAxes;
 uniform vec4 pendants,galleries[3];
-uniform vec4 jet;
+uniform vec4 jet,beacon;
 uniform float dusk,night,rain,porch,skyFade,cockpit;
 uniform int count;
 ${solarShader}
@@ -129,6 +129,22 @@ void main(){
     lit+=mix(.56,1.,night)*(min(glow,1.25)*(c*vec3(.93,.61,.245)+vec3(.13,.06,.013))+
            hot*vec3(1.06,.82,.38));
     lit=mix(lit,mix(vec3(.89,.48,.39),vec3(.092,.15,.28),night),smoothstep(105.,710.,d)*.83);
+ }
+ // Only illuminate visible surfaces at the island landmark. Depth also
+ // blocks the ten-second flash when the cabin or the hill is in front.
+ if(beacon.w>=0.){
+   vec3 rel=p-beacon.xyz;
+   float radius=length(rel.xz);
+   if(radius<9.&&rel.y> -45.&&rel.y<2.){
+     float ring=1.-smoothstep(1.5,2.,abs(rel.y+7.94));
+     lit+=mix(vec3(.17,.42,.66)*smoothstep(.15,.78,c.r),vec3(.79,.58,.28),ring);
+   }
+   vec3 offset=beacon.xyz-viewWorld[3].xyz,dir=normalize(ray);
+   float along=dot(dir,offset);
+   if(along>0.&&along<length(ray)+3.4){
+     float glow=length(offset-dir*along)/max(1.,along*.002);
+     lit+=vec3(.96,.98,1.)*(.2+beacon.w*1.45)/(1.+glow*glow*.33);
+   }
  }
  // Translucent exhaust has no depth of its own. Keep a soft luminous
  // centre after the night pass, stopping at the first opaque surface.
@@ -304,7 +320,7 @@ export class Twilight{
    const uniforms=this.uniforms={};
    for(const [k,v] of Object.entries({frame:target.texture,depthMap:target.depthTexture,sparkles:this.stars,sunMap:solarTexture,
       viewWorld:null,invProjection:null,homes:this.houses,lamp:this.lamp,nest:this.nest,airship:this.airship,hullAxes:this.hullAxes,pendants:this.pendants,galleries:this.galleries,
-      jet:this.jet,count:0,night:0,dusk:0,rain:0,porch:0,skyFade:0,cockpit:0}))uniforms[k]={value:v};
+      jet:this.jet,beacon:new T.Vector4(0,0,0,-1),count:0,night:0,dusk:0,rain:0,porch:0,skyFade:0,cockpit:0}))uniforms[k]={value:v};
    const mat=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthTest:false,depthWrite:false});
    this.screen=new T.Scene();this.flat=new T.Camera();
    const quad=new T.Mesh(new T.PlaneGeometry(2,2),mat);
@@ -324,6 +340,8 @@ export class Twilight{
    renderer.setRenderTarget(target);
    try{renderer.render(scene,camera)}finally{renderer.setRenderTarget(out)}
    const u=this.uniforms;
+   if(scene.userData.beacon)u.beacon.value.copy(scene.userData.beacon);
+   else u.beacon.value.w=-1;
    u.frame.value=target.texture;u.depthMap.value=target.depthTexture;
    u.viewWorld.value=camera.matrixWorld;u.invProjection.value=camera.projectionMatrixInverse;
    u.cockpit.value=this.game.inCockpit&&!out?1:0;u.count.value=this.count;u.night.value=this.night;u.dusk.value=this.dusk;

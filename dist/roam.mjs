@@ -555,7 +555,7 @@ function japanDestinations(game,selected,route,nearby){
   button.onclick=()=>chooseType(button.dataset.places);
  }
  const all=type==='near'?nearby:japan[type];
- search.placeholder=type==='seats'?'都道府県・都市名':'地名・空港名・空港コード';
+ search.placeholder=type==='seats'?'都道府県・都市名':type==='castles'?'城名・城跡・都道府県':type==='sights'?'名所・都道府県':'地名・空港・城・名所';
  search.oninput=()=>portChart(game,selected||route||nearby[0],true);
  search.onkeydown=e=>{
   if(e.isComposing)return;
@@ -571,7 +571,7 @@ function japanDestinations(game,selected,route,nearby){
 function portChart(game,selected,resetList=false){
   const {p,nest}=game,a=nest.estate.dock,home=nest.data;
   const ship=game.chartShip,origin=ship?a:p;
-  const nearby=(japan?[...japan.sites,...japan.airports]:ship?[...ports.filter(q=>q!==atPort(home.x,home.z)),summitStop]:destinations.slice()).concat(japan?[]:farSpots)
+  const nearby=(japan?[...japan.sites,...japan.airports,...japan.castles,...japan.sights.slice(1)]:ship?[...ports.filter(q=>q!==atPort(home.x,home.z)),summitStop]:destinations.slice()).concat(japan?[]:farSpots)
     .sort((u,v)=>distance(origin,u)-distance(origin,v));
   const route=ship?a.route:p.guide;
   const spot=selected||(ship?route:route?.survey&&route)||nearby[0];
@@ -618,9 +618,9 @@ function portChart(game,selected,resetList=false){
   if(japan){
     trial.onclick=()=>{
       if(!game.piloting||!a)return;
-      const {x,z}=spot;
-      const y=Math.max(spot.y,game.world.above(x,z)+130);
-      const next=dock(game.world,home,{x,y,z,yaw:a.yaw,lift:0,hold:true},a.craft);
+      const {x,z}=spot.preview??spot;
+      const y=spot.preview?.y??Math.max(spot.y,game.world.above(x,z)+130);
+      const next=dock(game.world,home,{x,y,z,yaw:spot.preview?.yaw??a.yaw,lift:0,hold:true},a.craft);
       next.machLimit=a.machLimit;
       game.sfx.jet?.stop();game.sfx.cancelPA('flight');
       nest.estate.dock=next;
@@ -661,7 +661,7 @@ function portChart(game,selected,resetList=false){
     if(japan){
       const label=document.createElement('span'),detail=document.createElement('em');
       label.textContent=q.name;
-      detail.textContent=[q.pref||'山梨県・静岡県',q.name==='東京'?'新宿区':q.iata,q.name==='礼文空港'?'休止中':''].filter(Boolean).join(' ・ ');
+      detail.textContent=[q.pref||'山梨県・静岡県',q.name==='東京'?'新宿区':q.kindLabel||(q.landmark?'シーキャンドル':q.iata),q.name==='礼文空港'?'休止中':''].filter(Boolean).join(' ・ ');
       label.append(detail);b.append(label);b.dataset.jp=q.name;
     }else b.textContent=q.name;
     b.ariaPressed=String(q===spot);
@@ -1007,12 +1007,10 @@ export class Roam{
     this.p=new Soar(surface,(x,z)=>deck(x,z)??Math.max(pierAt(x,z),this.world.groundAt(x,z),flowerTop(x,z),bridgeTop(x,z)),this.world.perchAt);
     this.p.block=(...args)=>pierBlocked(...args)||this.nest.block(...args)||this.village.block(...args);
     if(japan){
-      const ground=(x,z)=>deck(x,z)??japan.height(x,z);
-      this.p=new Soar((x,z)=>deck(x,z)??this.world.above(x,z),ground,this.world.perchAt);
-      this.p.block=(x,z,y,walking)=>{
-        const roof=japan.above(x,z);
-        return roof>y+.08&&roof>japan.height(x,z)+.05||this.nest.block(x,z,y,walking);
-      };
+      const ground=(x,z)=>deck(x,z)??japan.footing(x,z);
+      this.p=new Soar(ground,ground,this.world.perchAt);
+      this.p.onRoof=(x,z)=>japan.footing(x,z)>japan.height(x,z)+.4;
+      this.p.block=(x,z,y,walking)=>japan.blocks(x,z,y,walking)||this.nest.block(x,z,y,walking);
       $('jpLocation').hidden=false;
     }
     window.addEventListener('pagehide',()=>{if(this.p.boat)this.saveBoat(this.p.boat)});

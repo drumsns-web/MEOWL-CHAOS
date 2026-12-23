@@ -16,6 +16,15 @@ function raid(){
  guard.toggle(3);
  return {guard,g,estate,events,cues};
 }
+test('peaceful setting stops an active airship raid and resets the full quiet interval',()=>{
+ const {guard:r,g,cues}=raid();
+ r.patrol=299;r.setRaids(false);
+ assert.ok(!r.active&&!r.fleet.visible&&!r.home.ship.inCombat);
+ assert.ok(cues.some(a=>a[0]==='cancelPA'&&a[1]==='combat'));
+ r.toggle();r.patrolTick(1200);assert.equal(r.active,false);
+ r.setRaids(true);r.patrolTick(299);assert.equal(r.active,false);
+ r.patrolTick(1);assert.equal(r.active,true);
+});
 function step(r,seconds){
  for(let remaining=seconds;remaining>1e-9&&r.active;remaining-=.04){
   const dt=Math.min(.04,remaining);

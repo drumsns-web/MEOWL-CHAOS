@@ -283,6 +283,18 @@ export function countryside(scene,height,project,urban){
   brush.drawImage(cell,(x&3)*256,(y&3)*256);mask.needsUpdate=true;
   stamp.set(x-14400,y-6400,0);
   const plan=populate(features,grid,height,clear,x+y*16384);
+  // The two shore tiles split the wooded ridge, but its land-use symbols
+  // are sparse. Fill dry hillside gaps only; buildings still take priority.
+  if(x===14539&&(y===6472||y===6473)){
+   const rand=random(y),garden=project(35.29975,139.47845);
+   for(let j=-48;j<30;j++)for(let i=152;i<246;i++){
+    const u=(i+rand())/256,v=(j+rand())/256+6473-y;
+    if(!clear(u,v))continue;
+    const q=grid.at(u,v),base=height(q.x,q.z);
+    if(base<14||Math.hypot(q.x-garden.x,q.z-garden.z)<32)continue;
+    plan.trees.push({...q,y:base,h:6+rand()*7,kind:'oak',yaw:rand()*6.28,tone:rand()});
+   }
+  }
   tiles.set(key(x,y),{...plan,stamp,center:grid.at(.5,.5),radius:grid.size*.73});
   dirty=true;
  }

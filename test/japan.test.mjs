@@ -21,10 +21,26 @@ test('Japan coordinates are metres and include the Pacific, Fuji and the cities'
  const tokyo=map.sites.find(s=>s.name==='東京'),osaka=map.sites.find(s=>s.name==='大阪');
  const d=Math.hypot(tokyo.x-osaka.x,tokyo.z-osaka.z);
  assert.ok(d>385000&&d<410000);
- assert.equal(map.sites.length,58);
+ assert.equal(map.sites.length,59);
  for(const name of ['福岡','名古屋','札幌','那覇']){
   const c=map.sites.find(s=>s.name===name);
   assert.ok(map.place(c.x,c.z).includes(name));
+ }
+});
+test('Sea Candle uses the real summit, visible mast and solid decks in both renderers',()=>{
+ const site=map.sites.find(q=>q.landmark);
+ for(const soft of [false,true]){
+  const scene=new T.Scene();
+  const tick=map.urban.attach(scene,new T.MeshLambertMaterial(),soft);
+  tick(site.preview);
+  const tower=scene.getObjectByName('江の島シーキャンドル');
+  assert.ok(tower.visible);
+  const bounds=new T.Box3().setFromObject(tower,true);
+  assert.ok(Math.abs(bounds.max.y-map.above(site.x,site.z))<.005);
+  assert.ok(scene.userData.beacon.y>110);
+  tick(map.spawn);
+  assert.equal(tower.visible,false);
+  assert.equal(scene.userData.beacon.w,-1);
  }
 });
 test('Japan aerial colours come from the same terrain at every zoom',()=>{

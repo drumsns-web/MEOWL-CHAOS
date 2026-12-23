@@ -1,3 +1,5 @@
+import {monuments} from './sights.mjs';
+import {enoshima,islandHeight} from './enoshima.mjs';
 import {airports} from './airports.mjs';
 import {aerialJapan,landscapeGrain} from './aerial.mjs';
 import {urbanJapan} from './city.mjs';
@@ -53,6 +55,7 @@ export function destinationMatch(site,query){
    text.includes(word)||text.includes(word.replace(/(空港|飛行場|市)$/,'')||word));
 }
 export function makeJapan(){
+ const lighthouse=enoshima(projectJapan);
  const base=[],detail=[];
  for(const [level,x,y,data] of terrain)(level===8?base:detail)[x+(y<<10)]=decode(data);
  function pixel(grid,x,y){
@@ -63,7 +66,7 @@ export function makeJapan(){
   return mix(mix(pixel(grid,i,j),pixel(grid,i+1,j),u-i),
     mix(pixel(grid,i,j+1),pixel(grid,i+1,j+1),u-i),v-j);
  }
- const sampleLocation={};
+ const sampleLocation={},places=monuments(projectJapan,height);
  function height(x,z,uv,i){
   const {lat,lon}=inverseJapan(x,z,sampleLocation);
   const u=65536*(.5+lon/(2*Math.PI)),v=65536*(.5-Math.asinh(Math.tan(lat))/(2*Math.PI));
@@ -75,8 +78,11 @@ export function makeJapan(){
    h=mix(h,sample(detail,4*u-.5,4*v-.5),ease((27000-r)/4500));
    h=Math.max(h,3776-.61*r);
   }
-  return h;
+  if(Math.abs(x-lighthouse.x)<2100&&Math.abs(z-lighthouse.z)<1800)
+   h=islandHeight(u,v,h,(x-lighthouse.x)**2+(z-lighthouse.z)**2);
+  return places.relief(x,z,u,v,h);
  }
+ places.init();
  const cities=towns.map(([pref,name,lat,lon])=>({pref,name,...projectJapan(lat,lon)}));
  const sites=[{...fuji,name:'富士山',tint:0xd0854d},...cities.filter(a=>
    capitals.includes(a.name.slice(0,-1))&&a.name.endsWith('市')||['新宿区','稚内市','石垣市','佐渡市','函館市','釧路市','北九州市','屋久島町','小笠原村','松本市','高山市'].includes(a.name)
@@ -86,8 +92,10 @@ export function makeJapan(){
  const fields=airports.map(([pref,name,lat,lon,iata,icao,aliases])=>({
    ...projectJapan(lat,lon),pref,name,iata,icao,aliases,airport:true,tint:0xb3702c
  }));
+ sites.push(lighthouse);
  for(const q of [...sites,...fields])Object.assign(q,{waypoint:true,y:Math.ceil(height(q.x,q.z))+130});
  function place(x,z){
+  if((x-lighthouse.x)**2+(z-lighthouse.z)**2<510**2)return '神奈川県 藤沢市 江の島'+(height(x,z)<.5?'沖':'');
   if((x-fuji.x)**2+(z-fuji.z)**2<5500**2)return '富士山';
   let near,dist=Infinity;
   for(const a of cities){
@@ -97,13 +105,27 @@ export function makeJapan(){
   if(dist>120000**2)return '海上';
   return near.pref+' '+near.name+(height(x,z)>.3?'付近':'沖');
  }
- const {chart,render:renderChart,tint}=aerialJapan(height,cities,sites);
+ const {chart,render:renderChart,tint}=aerialJapan(height,cities,sites.filter(s=>!s.landmark));
 
- const urban=urbanJapan(projectJapan,height),towns3D=districts(sites,height,urban);
+ const urban=urbanJapan(projectJapan,height,lighthouse,places),towns3D=districts(sites,height,urban,places);
  let country;
  const above=(x,z)=>Math.max(towns3D.above(x,z),urban.floor(x,z,false),country?.floor(x,z,false)??-Infinity);
  const flightFloor=(x,z)=>Math.max(towns3D.flightFloor(x,z),urban.floor(x,z,true),country?.floor(x,z,true)??-Infinity);
- return {height,place,sites,seats,airports:fields,chart,renderChart,tint,fuji,towns3D,urban,above,flightFloor,
+ // Allow a foot-sized margin on narrow ledges. Aircraft still use the
+ // wider approach envelope, and the map reports the ground elevation.
+ function footing(x,z){
+  let top=above(x,z);
+  if(places.reserve(x,z,1)||Math.hypot(x-lighthouse.x,z-lighthouse.z)<30){
+   for(const [a,b] of [[.34,0],[-.34,0],[0,.34],[0,-.34]])
+    top=Math.max(top,urban.floor(x+a,z+b,false));
+  }
+  return top;
+ }
+ function blocks(x,z,y,walking){
+  const roof=footing(x,z);
+  return roof>y+(walking?.32:.08)&&roof>height(x,z)+.05;
+ }
+ return {height,footing,blocks,place,sites,seats,castles:places.castles,sights:[lighthouse,...places.sights],airports:fields,chart,renderChart,tint,fuji,towns3D,urban,above,flightFloor,
   build(scene,soft,surface){
    country=soft?null:countryside(scene,height,projectJapan,urban);
    return buildJapan.call(this,scene,soft,surface,country);
@@ -148,11 +170,11 @@ function buildJapan(scene,soft,surface,country){
 
 // Static fallback for cities without locally available building outlines.
 const block=68,radius=14*block;
-function districts(sites,height,urban){
+function districts(sites,height,urban,places){
  const regions=new Map(),list=[];
  const bucket=(x,z)=>Math.floor(x/4096)+Math.floor(z/4096)*4096;
  for(const [seed,site] of sites.entries()){
-  if(!site.pref||['東京','大阪','名古屋','横浜','札幌','北九州','さいたま','那覇','新潟','熊本'].includes(site.name))continue;
+  if(!site.pref||site.landmark||['東京','大阪','名古屋','横浜','札幌','北九州','さいたま','那覇','新潟','熊本'].includes(site.name))continue;
   const city={site,seed,blocks:null};
   height(site.x,site.z,{setXY(i,u,v){city.tileX=Math.floor((u+3600)*4);city.tileY=Math.floor((v+1600)*4)}});
   city.covered=()=>urban.covered(city.tileX,city.tileY);
@@ -175,6 +197,7 @@ function districts(sites,height,urban){
    const density=1-ease((d-.2)/.8);
    if(rand()>=density*(.6+.4*size)||((i===0||i===-1)&&j%6===3))continue;
    const X=x+site.x,Z=z+site.z,w=22+rand()*27,l=21+rand()*29;
+   if(places.reserve(X,Z,25))continue;
    const ys=[height(X-w/2,Z-l/2),height(X+w/2,Z-l/2),height(X-w/2,Z+l/2),height(X+w/2,Z+l/2)];
    const base=Math.min(...ys),street=Math.max(...ys);
    if(base<.4||street-base>7)continue;

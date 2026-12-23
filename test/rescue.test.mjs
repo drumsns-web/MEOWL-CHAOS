@@ -195,3 +195,25 @@ test('Mint waits for forward input and can climb from beneath all four hulls',()
   ctrl.key.add('KeyA');h.fly(.05,ctrl);assert.equal(h.locked,false);
  }
 });
+
+test('A rescue handoff works from the door even if the beacon is on the opposite rail',()=>{
+ for(const craft of ['rotor','balloon','owl','crystal']){
+  const {g,h}=setup(),a=h.home.dock,root=new Group();
+  a.craft=craft;a.y=100000;
+  h.home.ship.root.position.y=a.y;
+  root.position.set(0,a.y+3,-3.5);
+  Object.assign(h,{mode:'carry',heading:0,velocity:new Vector3(),pilot:{root,wings:[],animate(){}},
+   kit:{sling:new Group(),dots:new Group()},casualties:[],berth:new Vector3(0,3.85,19.1),fallen:root.position.clone()});
+  assert.ok(h.goal().distanceTo(root.position)>20);
+  assert.ok(h.ready());
+  for(let i=0;i<35;i++)h.fly(.05,{joy:{x:0,y:0},key:new Set(['KeyC'])});
+  assert.ok(h.fallen.y>a.y);
+  assert.ok(h.ready());
+  root.position.y=a.y-1;assert.equal(h.ready(),false);
+  root.position.y=a.y+1;
+  h.release=()=>{};h.setMode=m=>{h.mode=m};
+  g.patrol={reset(){}};g.guard.syncCrew=()=>{};g.follow={};
+  g.enterNest=()=>{g.room={p:new Vector3()}};
+  h.command('KeyE');assert.equal(h.mode,'rest');assert.ok(g.room.sleep>=30);
+ }
+});

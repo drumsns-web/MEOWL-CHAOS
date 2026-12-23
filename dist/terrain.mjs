@@ -20,6 +20,16 @@ export function terrainRings(scene,soft,surface,height,name,prepare,paint){
   if(prepare)prepare(mesh,step);
   layers.push({geo,mesh,step,color});
  }
+ // Every pair of fine cells shares one complete coarse edge. A
+ // midpoint in the fine edge would otherwise leave a T-junction at
+ // orbital distances, especially when the two grids snap separately.
+ const seam=[],vertex=Uint16Array.from({length:side*side},(_,i)=>i);
+ for(let j=-N,k=0;j<=N;j++)for(let i=-N;i<=N;i++,k++){
+  if(Math.max(Math.abs(i),Math.abs(j))!==N)continue;
+  if(i&1)vertex[k]=k-Math.sign(i);
+  else if(j&1)vertex[k]=k-side*Math.sign(j);
+  else seam.push([k,i/2,j/2]);
+ }
  function grid(layer,cx,cz,inner){
   const {geo,mesh,step,color}=layer;
   const ox=Math.round(cx/(2*step))*2*step,oz=Math.round(cz/(2*step))*2*step;
@@ -56,14 +66,31 @@ export function terrainRings(scene,soft,surface,height,name,prepare,paint){
    pos.setXYZ(k,x*step,h-Math.max(0,dist-12000)**2/(2*R),z*step);
    uv.setXY(k,step===65536?ease((r/N-.62)/.38):0,1);
   }
+  if(step<65536)for(let i=0;i<count;i++)idx[i]=vertex[idx[i]];
   idx.fill(0,count);
   geo.setDrawRange(0,count);geo.index.needsUpdate=true;
   if(!same&&aerial)aerial.needsUpdate=true;
   if(!same){pos.needsUpdate=uv.needsUpdate=color.needsUpdate=true}
   geo.computeVertexNormals();
+  return true;
  }
  return p=>{
   let inner=null;
-  for(const layer of layers){grid(layer,p.x,p.z,inner);inner=layer}
+  let changed=false;
+  for(const layer of layers){
+   const fresh=grid(layer,p.x,p.z,inner);
+   if(inner&&(changed||fresh)){
+    const a=inner.geo.attributes,b=layer.geo.attributes;
+    for(const [k,i,j] of seam){
+     const m=(N+j+layer.dz)*side+N+i+layer.dx;
+     // Use the same curvature sample, colour and lighting on both sides,
+     // even when only the inner grid has moved.
+     a.position.setY(k,b.position.getY(m));
+     a.normal.copyAt(k,b.normal,m);a.color.copyAt(k,b.color,m);
+    }
+    a.position.needsUpdate=a.normal.needsUpdate=a.color.needsUpdate=true;
+   }
+   changed=fresh;inner=layer;
+  }
  };
 }

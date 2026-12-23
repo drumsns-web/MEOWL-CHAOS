@@ -402,6 +402,7 @@ export class GameSound {
     }
     out.connect(this.master);
     const v={node,gain,panControl};
+    if(source==='impactBuzzer'||source==='approachAlarm')v.broadcast='combat';
     this.active.add(v);
     node.onended=()=>{this.active.delete(v);node.disconnect();gain.disconnect();out.disconnect()};
     if(loop)node.start(now,offset+(motor?elapsed:0));

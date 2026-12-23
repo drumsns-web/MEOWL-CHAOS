@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {box,ball,cyl,group,bake} from './village.mjs';
 import {bank,japan,clamp,seasons,HALF_X,HALF_Z} from './valley.mjs';
-import {friends,fieldLanding,deckHeight,moor,waterPort,keepOutsideShip,shipHit,stopHyper,setCourse} from './homestead.mjs';
+import {friends,fieldLanding,deckHeight,deckFloor,moor,waterPort,keepOutsideShip,shipHit,stopHyper,setCourse} from './homestead.mjs';
 import {PoliceRescue,wardTime} from './lifeline.mjs';
 import {skyView} from './orbit.mjs';
 import {keyName,showControls} from './bindings.mjs';
@@ -418,6 +418,15 @@ export class Rescue extends Vitality{
   this.velocity=v();this.locked=true;this.setMode('fly');
   g.follow.center();g.follow.onFoot=true;
  }
+ // The beacon guides an approach, but any exposed deck can receive a casualty.
+ overDeck(q=this.pilot.root.position){
+  if(this.mode!=='carry'||this.field)return false;
+  const a=this.home.dock;
+  return !!a&&q.y>=a.y&&q.y<=a.y+5.9&&deckFloor(a,q.x,q.z,q.y)===a.y;
+ }
+ ready(){
+  return this.overDeck()||this.goal().distanceTo(this.pilot.root.position)<=reach;
+ }
  goal(){
   if(this.next)return this.next.bird.root.position.clone().add(v(0,.45,0));
   return this.mode==='carry'?(this.field?this.kit.cot.position.clone().add(v(0,1.5,0)):this.deckTarget()):
@@ -439,7 +448,7 @@ export class Rescue extends Vitality{
    }
    return;
   }
-  if(!this.flying||this.goal().distanceTo(this.pilot.root.position)>reach)return;
+  if(!this.flying||!this.ready())return;
   if(this.mode==='fly'){
    if(this.next){
     this.next.linked=true;
@@ -553,7 +562,14 @@ export class Rescue extends Vitality{
   q.addScaledVector(this.velocity,dt);
   q.x=clamp(q.x,-HALF_X+1,HALF_X-1);q.z=clamp(q.z,-HALF_Z+1,HALF_Z-1);
   q.y=Math.max(q.y,g.world.above(q.x,q.z)+(this.mode==='carry'?1.32:.68),.68);
-  if(!this.field)keepOutsideShip(this.home.dock,q,from);
+  if(!this.field){
+   const a=this.home.dock;
+   keepOutsideShip(a,q,from);
+   if(this.mode==='carry'&&from.y>=a.y&&this.overDeck(q)&&q.y<a.y+.87){
+    q.y=a.y+.87;
+    this.velocity.y=Math.max(0,this.velocity.y);
+   }
+  }
   if(this.mode==='fly'&&(this.next||this.prison)){
    // Stop just outside a friend's charm or the brig when holding forward.
    const gap=q.clone().sub(goal),radius=this.next?2.1:2.45;
@@ -569,6 +585,10 @@ export class Rescue extends Vitality{
   f.animate(0,t,t*10,0,false);
   if(this.mode==='carry'){
    this.fallen.lerp(q.clone().add(v(.14*Math.sin(this.heading),-.76,.14*Math.cos(this.heading))),1-Math.exp(-dt*16));
+   if(!this.field){
+    const a=this.home.dock,r=this.fallen;
+    if(q.y>=a.y&&deckFloor(a,r.x,r.z,q.y)===a.y)r.y=Math.max(r.y,a.y+.09);
+   }
    this.face=this.heading;
    this.kit.sling.position.copy(q);this.kit.sling.rotation.y=this.heading;
   }
@@ -716,7 +736,7 @@ export class Rescue extends Vitality{
     star.position.set(.5*Math.cos(u),.076*Math.sin(u*2),.44*Math.sin(u));
     star.quaternion.copy(camera.quaternion);star.rotateZ(.44*Math.sin(u*3));
    }
-   lantern.visible=this.flying;
+   lantern.visible=this.flying&&!this.overDeck();
    if(this.flying){
     lantern.position.copy(this.goal());lantern.position.y+=1.24+.16*Math.sin(t*3.2);
     lantern.quaternion.copy(camera.quaternion);
@@ -780,10 +800,13 @@ export class Rescue extends Vitality{
    title=this.name+'を操作中　'+(carry?'搬送':'救出');
    if(this.casualties.length)title+='　'+(this.casualties.filter(c=>c.linked).length+Number(carry))+'/'+(this.casualties.length+1);
    details=name+'　'+arrow+' '+Math.ceil(dist)+' m　'+(Math.abs(vec.y)<1?'同じ高さ':Math.round(Math.abs(vec.y))+' m '+(vec.y>0?'上':'下'));
-   $('aidAction').disabled=dist>reach;
+   const ready=this.ready();
+   if(carry&&ready)details=(this.field?'救護ベッド':'デッキで引き渡し')+'　'+keyName('KeyE')+' で寝かせる';
+   else if(carry)details+='　'+keyName('KeyX')+' → '+keyName('KeyW')+' で接近';
+   $('aidAction').disabled=!ready;
    text('aidAction',keyName('KeyE')+' '+(carry?'寝かせる':this.next?name+'を救出':this.prison?'鍵を開ける':'抱きかかえる'));
    const pos=goal.clone().add(v(0,1.26,0)).project(g.eye);
-   if(pos.z<=1&&pos.z>0&&Math.abs(pos.x)<.95&&Math.abs(pos.y)<.7&&dist>6){
+   if(!ready&&pos.z<=1&&pos.z>0&&Math.abs(pos.x)<.95&&Math.abs(pos.y)<.7&&dist>6){
     const mark=$('aidTarget');mark.hidden=false;
     mark.style.left=(1+pos.x)*50+'%';mark.style.top=(1-pos.y)*50+'%';
     text('aidTarget',name+'　'+Math.ceil(dist)+' m');
