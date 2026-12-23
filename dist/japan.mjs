@@ -95,6 +95,7 @@ export function makeJapan(){
  sites.push(lighthouse);
  for(const q of [...sites,...fields])Object.assign(q,{waypoint:true,y:Math.ceil(height(q.x,q.z))+130});
  function place(x,z){
+  for(const q of places.sights)if(q.metro&&(x-q.x)**2+(z-q.z)**2<Math.min(110,q.range+24)**2)return q.pref+' '+q.name;
   if((x-lighthouse.x)**2+(z-lighthouse.z)**2<510**2)return '神奈川県 藤沢市 江の島'+(height(x,z)<.5?'沖':'');
   if((x-fuji.x)**2+(z-fuji.z)**2<5500**2)return '富士山';
   let near,dist=Infinity;

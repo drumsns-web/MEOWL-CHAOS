@@ -21,6 +21,7 @@ uniform vec3 airship;
 uniform mat3 hullAxes;
 uniform vec4 pendants,galleries[3];
 uniform vec4 jet,beacon;
+uniform vec3 skyTree,redTower;
 uniform float dusk,night,rain,porch,skyFade,cockpit;
 uniform int count;
 ${solarShader}
@@ -129,6 +130,19 @@ void main(){
     lit+=mix(.56,1.,night)*(min(glow,1.25)*(c*vec3(.93,.61,.245)+vec3(.13,.06,.013))+
            hot*vec3(1.06,.82,.38));
     lit=mix(lit,mix(vec3(.89,.48,.39),vec3(.092,.15,.28),night),smoothstep(105.,710.,d)*.83);
+ }
+ // Light the visible steel and glass after depth reconstruction.
+ if(depth<.99999994&&length(ray)>18.){
+   vec3 s=p-skyTree,r=p-redTower;
+   float fade=1.-smoothstep(1400.,4800.,length(ray));
+   if(s.y>6.&&s.y<636.&&length(s.xz)<(s.y<352.?39.:s.y<365.?36.:20.)){
+     float deck=max(1.-smoothstep(6.,9.,abs(s.y-348.)),1.-smoothstep(5.,8.,abs(s.y-450.)));
+     lit+=mix(vec3(.11,.46,.97)*(.45+.55*c.b),vec3(.94,.8,.58),deck)*fade;
+   }
+   if(r.y>5.&&r.y<335.&&length(r.xz)<(r.y>137.&&r.y<160.?26.:max(14.,61.-r.y*.28))){
+     float band=1.-smoothstep(5.,8.,abs(r.y-148.));
+     lit+=mix(vec3(1.,.415,.08)*(.41+.65*c.r),vec3(.98,.81,.63),band)*fade;
+   }
  }
  // Only illuminate visible surfaces at the island landmark. Depth also
  // blocks the ten-second flash when the cabin or the hill is in front.
@@ -320,7 +334,7 @@ export class Twilight{
    const uniforms=this.uniforms={};
    for(const [k,v] of Object.entries({frame:target.texture,depthMap:target.depthTexture,sparkles:this.stars,sunMap:solarTexture,
       viewWorld:null,invProjection:null,homes:this.houses,lamp:this.lamp,nest:this.nest,airship:this.airship,hullAxes:this.hullAxes,pendants:this.pendants,galleries:this.galleries,
-      jet:this.jet,beacon:new T.Vector4(0,0,0,-1),count:0,night:0,dusk:0,rain:0,porch:0,skyFade:0,cockpit:0}))uniforms[k]={value:v};
+      skyTree:new T.Vector3(),redTower:new T.Vector3(),jet:this.jet,beacon:new T.Vector4(0,0,0,-1),count:0,night:0,dusk:0,rain:0,porch:0,skyFade:0,cockpit:0}))uniforms[k]={value:v};
    const mat=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthTest:false,depthWrite:false});
    this.screen=new T.Scene();this.flat=new T.Camera();
    const quad=new T.Mesh(new T.PlaneGeometry(2,2),mat);
@@ -340,6 +354,10 @@ export class Twilight{
    renderer.setRenderTarget(target);
    try{renderer.render(scene,camera)}finally{renderer.setRenderTarget(out)}
    const u=this.uniforms;
+   for(const tower of ['skyTree','redTower']){
+     if(scene.userData[tower])u[tower].value.copy(scene.userData[tower]);
+     else u[tower].value.set(0,-1e6,0);
+   }
    if(scene.userData.beacon)u.beacon.value.copy(scene.userData.beacon);
    else u.beacon.value.w=-1;
    u.frame.value=target.texture;u.depthMap.value=target.depthTexture;

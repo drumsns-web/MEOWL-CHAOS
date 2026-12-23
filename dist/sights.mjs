@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {bake,box,cyl,shape} from './village.mjs';
+import {tokyoSites,drawTokyo,crossingCrowd} from './tokyo.mjs';
 import {forts,spires} from './castle-data.mjs';
 
 // Visible tiers, not internal storeys. Ruins without a standing keep
@@ -46,17 +47,35 @@ export function monuments(project,height){
    data,type,i:Math.floor(2097152*(.5+lon/360)),j:Math.floor(2097152*(.5-Math.asinh(Math.tan(lat*Math.PI/180))/(2*Math.PI))),
    flat:id===2?140:id===129?74:type==='山城'?23:48,range:id===2?222:id===129?124:78});
  }
- for(const [id,name,pref,lat,lon,h] of spires)add(sights,id,name,pref,lat,lon,'展望施設',id===211?'中部電力 MIRAI TOWER':'',{h,range:65});
+ for(const [id,name,pref,lat,lon,h] of spires)if(id!==227)add(sights,id,name,pref,lat,lon,'展望施設',id===211?'中部電力 MIRAI TOWER':'',{h,range:65});
+ for(const [id,name,lat,lon,aliases,h,range,view] of tokyoSites)
+  add(sights,id,name,'東京都',lat,lon,id===307?'駅前広場':'東京の名所',aliases,{h,range,view,metro:true});
+ let low=false;
  const all=castles.concat(sights);
  function relief(x,z,u,v,h){
   const candidates=bins.get(key(x,z));
   if(candidates)for(const q of candidates)if(Math.abs(x-q.x)<580&&Math.abs(z-q.z)<580)
-   h=inset(q,u,v,h,Math.hypot(x-q.x,z-q.z));
+  {
+   const d=Math.hypot(x-q.x,z-q.z);
+   if(q.id===307&&Number.isFinite(q.base))h+=(q.base-h)*smooth((119-d)/36);
+   else if(q.id===227&&Number.isFinite(q.base)){
+    const plaza=Math.hypot(x-q.x-79,z-q.z+18);
+    h+=(q.base-h)*smooth((98-plaza)/32);
+   }else h=inset(q,u,v,h,d);
+  }
   return h;
  }
  function reserve(x,z,r=0){
   const list=bins.get(key(x,z));
-  return list?.some(q=>(q.x-x)**2+(q.z-z)**2<(q.range+r)**2);
+  return list?.some(q=>{
+   const dx=x-q.x,dz=z-q.z;
+   if(q.id===227){
+    const u=dx*.9737-dz*.228,v=dx*.228+dz*.9737;
+    return (u>-43-r&&u<166+r&&Math.abs(v)<70+r)||(Math.abs(u)<44+r&&Math.abs(v-162)<55+r);
+   }
+   if(q.id===305)return Math.abs(dx*.9664+dz*.2571-15)<42+r&&Math.abs(dz*.9664-dx*.2571)<171+r;
+   return dx*dx+dz*dz<(q.range+r)**2;
+  });
  }
  function init(){
   for(const q of all){
@@ -65,6 +84,10 @@ export function monuments(project,height){
    q.y=q.base+Math.max(130,h+80);
    const x=q.x+d*.55,z=q.z+d*.835;
    q.preview={x,z,y:Math.max(height(x,z)+37,q.base+(q.h?h*.66+12:q.range>90?170:h*.57+18)),yaw:Math.atan2(.55,-.835)};
+   if(q.view){
+    const [dx,dz,dy]=q.view;
+    q.preview={x:q.x+dx,z:q.z+dz,y:q.base+dy,yaw:Math.atan2(dx,-dz)};
+   }
   }
  }
  function floor(x,z,flight){
@@ -73,21 +96,32 @@ export function monuments(project,height){
    const dx=x-q.x,dz=z-q.z,d=Math.hypot(dx,dz);
    if(flight)top=Math.max(top,q.base+(q.h||55)-.38*Math.max(0,d-q.range-24));
    else if(d<q.range){
-    if(!q.sample)make(q);
+    if(!q.sample)make(q,low);
     top=Math.max(top,q.base+q.sample(dx,dz));
    }
   }
   return top;
  }
  function attach(scene,soft){
+  low=soft;
   return p=>{
    for(const q of all){
-    const draw=Math.hypot(q.x-p.x,q.z-p.z,q.base-p.y)<(soft?2800:12500);
+    const draw=Math.hypot(q.x-p.x,q.z-p.z,q.base-p.y)<(soft?2800:q.id===301||q.id===302?19700:12500);
     if(draw){
-     if(!q.root)make(q);
+     if(!q.root)make(q,low);
      if(q.root.parent!==scene)scene.add(q.root);
+     if(!soft&&q.id===307){
+      const near=Math.hypot(q.x-p.x,q.z-p.z,q.base-p.y)<385;
+      if(near&&!q.people)q.people=crossingCrowd(q.root);
+      q.people?.tick(p.time??0,near);
+     }
+     if(q.id===301)scene.userData.skyTree=q.root.position;
+     if(q.id===302)scene.userData.redTower=q.root.position;
      q.root.visible=true;
     }else if(q.root?.parent===scene){
+     if(q.id===301)delete scene.userData.skyTree;
+     if(q.id===302)delete scene.userData.redTower;
+     q.people?.dispose();q.people=null;
      q.root.removeFromParent();q.root.children[0].geometry.dispose();q.root=q.sample=null;
     }
    }
@@ -122,9 +156,9 @@ function roofIndex(geo){
   return top;
  };
 }
-function make(q){
+function make(q,low){
  const g=q.root=new T.Group();
- if(q.h)spire(g,q);else fort(g,q);
+ if(q.metro)drawTokyo(g,q,low);else if(q.h)spire(g,q);else fort(g,q);
  bake(g,true);q.sample=roofIndex(g.children[0].geometry);
  g.position.set(q.x,q.base,q.z);g.name=q.name;
 }
@@ -248,22 +282,18 @@ function fort(g,q){
 
 function spire(g,q){
  const n=q.id,h=q.h,red=0xc34431;
- if([202,209,214,215,217,218,227].includes(n)){
+ if([202,209,214,215,217,218].includes(n)){
   function facade(x,z,y,w,d,top,c){
    box(g,c,x,(y+top)/2,z,w,top-y,d);
    for(let j=y+4;j<top;j+=5)box(g,steel,x,j,z,w+.22,.64,d+.22);
    for(const s of [-1,1])box(g,steel,x+s*(w/2-1),.5*(y+top),z,2,top-y,d+1);
   }
   if(n===215){for(let i=0;i<19;i++)facade(0,0,i*4,103-i*5.3,24,i*4+4,glass);return}
-  if(n===217||n===227){
-   const y=n===227?148:0;
-   if(y)facade(0,0,0,79,36,y,0x80919c);
-   for(const s of [-1,1])facade(23*s,0,y,29,32,h,glass);
-   if(!y){
-    facade(0,0,h-23,75,33,h-5,steel);
-    cyl(g,glass,0,h-4,0,13,7);
-    for(const s of [-1,1])box(g,steel,s*12,63,0,3,138,4,s*.45);
-   }
+  if(n===217){
+   for(const s of [-1,1])facade(23*s,0,0,29,32,h,glass);
+   facade(0,0,h-23,75,33,h-5,steel);
+   cyl(g,glass,0,h-4,0,13,7);
+   for(const s of [-1,1])box(g,steel,s*12,63,0,3,138,4,s*.45);
   }else if(n===209||n===214)facade(0,0,0,23,20,h,glass);
   else for(let i=0;i<3;i++)facade(0,0,h*i/3,64-i*9,54-i*7,h*(i+1)/3,glass);
   return;

@@ -626,9 +626,11 @@ function portChart(game,selected,resetList=false){
       nest.estate.dock=next;
       Object.assign(p,{x:next.x,y:next.y+.025,z:next.z,heading:Math.PI+next.yaw,groundSpeed:0,guide:null});
       nest.estate.saveShip();
+      game.sightView=spot.metro&&game.inCockpit?spot:null;
+      if(game.sightView)game.follow.reset();
       game.follow.snap=true;game.lastUI=-1;
       $('worldMap').close();
-      game.toast(spot.name+'の上空に移動しました',2.1);
+      game.toast(game.sightView?spot.name+'　移動で操縦席に戻ります':spot.name+'の上空に移動しました',2.1);
     };
   }
   const cancel=$('cancelCourse');
@@ -1611,6 +1613,7 @@ export class Roam{
   shipView(inside){
     const ship=this.nest.estate.ship;
     this.bridge??=new Cockpit(ship);
+    this.sightView=null;
     this.inCockpit=inside;this.leverInput=0;
     ship.root.visible=true;
     this.bridge.active(inside);
@@ -1704,7 +1707,20 @@ export class Roam{
       this.nest.rain.visible=false;
       // Preserve a continuous orbit through the stern, even across ±π.
       follow.pitch=clamp(follow.pitch,-1.60,1.49);
-      this.bridge.view(camera,a,p.time,dt,follow,steer,this.nest,season,this.light.mode);
+      // A stationary bow view keeps the console out of the landmark tour.
+      // Steering, resuming a route or changing seats restores the usual view.
+      if(this.sightView&&(a.route||a.auto||a.hyper||a.speed>.2||steer.up||Math.hypot(steer.forward,steer.turn)>.1)){
+        this.sightView=null;follow.reset();
+      }
+      if(this.sightView){
+        const q=this.sightView;
+        camera.position.set(a.x-26*Math.sin(a.yaw),a.y+6,a.z+26*Math.cos(a.yaw));
+        const target=q.base+(q.id===307?27:q.id===308?32:q.id===227?109:q.h*.5);
+        const pitch=Math.atan2(camera.position.y-target,distance(camera.position,q));
+        camera.rotation.set(-clamp(pitch+follow.viewPitch,-1.55,1.55),follow.viewYaw,0,'YXZ');
+        camera.near=.19;camera.far=2200;camera.fov=camera.aspect<.86?79:55;camera.updateProjectionMatrix();
+        this.bridge.facingMonitor=false;
+      }else this.bridge.view(camera,a,p.time,dt,follow,steer,this.nest,season,this.light.mode);
     }else{
       // Ease out to show the landing circle, then face the open gangway.
       const site=a.port||(!route?.waypoint&&route);

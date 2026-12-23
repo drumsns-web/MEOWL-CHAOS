@@ -2,7 +2,6 @@ import * as T from './vendor/three.module.min.js';
 import {seaCandle,candleRoofs,crossingRoofs} from './enoshima.mjs';
 import {regions} from './plateau.mjs';
 import {frame} from './imagery.mjs';
-import {group,cyl,bake} from './village.mjs';
 
 const id=(x,z)=>x+65536*z;
 const palette=[0x6996ad,0x9db6bf,0xc5b9ae,0x9caaab,0xdfdcd1,0x7995aa,0x637d98,0xbdb5ac].map(c=>new T.Color(c));
@@ -132,40 +131,6 @@ function skyline(buildings,material,soft){
  m.name=soft?'東京・高層建物':'日本・街区';return m;
 }
 
-// Lightweight lattice silhouettes based on the height of each observation tower.
-function tower(scene,site,sky){
- const g=group(scene),white=0xeae7df,red=0xe3481c,glass=0x41677f;
- const sections=sky?[[0,35],[170,18],[330,14],[444,10],[497,7],[634,1]]:
-   [[0,57],[58,28],[143,12],[245,5],[333,1]];
- const count=sky?6:4;
- function strut(a,b,w,color){
-  const d=b.clone().sub(a),p=a.clone().lerp(b,.5);
-  const o=cyl(g,color,p.x,p.y,p.z,w,d.length());
-  o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());
- }
- for(let j=1;j<sections.length;j++){
-  const [lo,a]=sections[j-1],[hi,b]=sections[j];
-  const point=(i,t)=>{
-   const angle=2*Math.PI*i/count+Math.PI/4,r=a+(b-a)*t;
-   return new T.Vector3(r*Math.sin(angle),lo+(hi-lo)*t,r*Math.cos(angle));
-  };
-  for(let i=0;i<count;i++)for(let k=0;k<5;k++){
-   const p=point(i,k/5),q=point(i,(k+1)/5);
-   const color=sky||j>=3&&k%2?white:red;
-   strut(p,q,sky?2.5:2,color);
-   strut(p,point(i+1,(k+1)/5),1.08,color);
-   strut(q,point(i+1,k/5),1.08,color);
-  }
- }
- for(const [y,w] of sky?[[345,33],[451,18]]:[[148,23],[249,10]]){
-  cyl(g,glass,0,y,0,w,14);
-  for(const s of [-1,1])cyl(g,white,0,y+s*8,0,w+1.5,4);
- }
- if(sky)cyl(g,0x9ea6ac,0,202,0,9,404);
- bake(g,true);g.position.set(site.x,site.top-site.h,site.z);
- return g;
-}
-
 export function urbanJapan(project,height,lighthouse,places){
  const fixed=index(),live=index(),zones=new Map(),tiles=new Map();
  let count=0;
@@ -183,16 +148,6 @@ export function urbanJapan(project,height,lighthouse,places){
   }
   count+=bytes.length/9;
  }
- const icons=[[35.65859,139.74548,333],[35.71006,139.8107,634]].map(([lat,lon,h])=>{
-  const {x,z}=project(lat,lon),s=h>500?66:82;
-  const obj=building(block(x,z,s,s,0),h,height,0);
-  for(const [level,r] of h>500?[[355,34.5],[461,19.5],[634,2]]:[[158,24.5],[259,11.5],[333,2]]){
-   const ring=Array.from({length:32},(_,i)=>new T.Vector2(x+r*Math.cos(i*Math.PI/16),z+r*Math.sin(i*Math.PI/16)));
-   const b=building(ring,level,height,0);
-   b.top=obj.top-h+level;fixed.insert(b);
-  }
-  return obj;
- });
  const candle=lighthouse?candleRoofs(lighthouse).map(({ring,h,slope})=>{
   const b=building(ring,h,height,0);
   b.top=height(lighthouse.x,lighthouse.z)+h;b.slope=slope;b.margin=28;
@@ -244,7 +199,6 @@ export function urbanJapan(project,height,lighthouse,places){
  function attach(parent,mat,low){
   scene=parent;material=mat;soft=low;
   const visit=places?.attach(scene,soft);
-  const landmarks=icons.map((q,i)=>tower(scene,q,i===1));
   let beacon;
   return p=>{
    const now=performance.now();
@@ -261,7 +215,6 @@ export function urbanJapan(project,height,lighthouse,places){
     }
    }
    for(const {mesh} of tiles.values())if(mesh)mesh.material.opacity=Math.min(1,(now-mesh.userData.born)/850);
-   for(const [i,m] of landmarks.entries())m.visible=Math.hypot(icons[i].x-p.x,icons[i].z-p.z,p.y)<19700;
    for(const zone of zones.values()){
     const d=Math.hypot(p.x-zone.x,p.z-zone.z,p.y);
     const far=soft?4200:16500;
@@ -281,7 +234,7 @@ export function urbanJapan(project,height,lighthouse,places){
   }
   for(const zone of zones.values())if(Math.abs(zone.x-p.x)<3900&&Math.abs(zone.z-p.z)<3900)group(zone.blocks);
   for(const tile of tiles.values())group(tile.blocks);
-  group(icons);group(candle);
+  group(candle);
  }
  return {floor,add,trim,attach,nearby,covered:(x,y)=>!!tiles.get(14*4294967296+id(x,y))?.blocks.length,get revision(){return revision},has:k=>tiles.has(k),count,
   get loaded(){return tiles.size},get liveCount(){let n=0;for(const t of tiles.values())n+=t.blocks.length;return n}};
