@@ -8,7 +8,7 @@ export class AtlasView{
   center(point,zoom=this.zoom){this.anchor(point,.5,.5,zoom)}
   locate(player){this.center(player,japan?1:overview)}
   anchor(point,u,v,zoom){
-    this.zoom=clamp(zoom,minZoom,japan?1024:maxZoom);
+    this.zoom=clamp(zoom,minZoom,maxZoom);
     this.rx=HALF_X/this.zoom;this.rz=HALF_Z/this.zoom;
     this.x=clamp(point.x+(1-2*u)*this.rx,this.rx-HALF_X,HALF_X-this.rx);
     this.z=clamp(point.z+(1-2*v)*this.rz,this.rz-HALF_Z,HALF_Z-this.rz);
@@ -35,11 +35,11 @@ export function bindAtlas(view,player){
   el('atlasOut').onclick=()=>zoomBy(.5);
   el('atlasIn').onclick=()=>zoomBy(2);
   el('atlasAll').onclick=()=>{view.center(view,minZoom);redraw()};
-  el('atlasHere').onclick=()=>{view.center(player(),view.zoom===1&&!japan?overview:view.zoom);redraw()};
+  el('atlasHere').onclick=()=>{view.center(player(),view.zoom===1?(japan?1024:overview):view.zoom);redraw()};
   view.legend=()=>{
     el('atlasRatio').textContent='×'+Number(view.zoom.toFixed(1));
     el('atlasOut').disabled=el('atlasAll').disabled=view.zoom===minZoom;
-    el('atlasIn').disabled=view.zoom===(japan?1024:maxZoom);
+    el('atlasIn').disabled=view.zoom===maxZoom;
     const metres=view.rx/2;
     el('atlasScale').textContent=metres>=1000?Number((metres/1000).toFixed(2))+' km':Math.round(metres)+' m';
   };

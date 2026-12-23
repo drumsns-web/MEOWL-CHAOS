@@ -15,6 +15,18 @@ export function projectJapan(lat,lon){
  const arc=Math.acos(Math.min(1,sin0*s+cos0*q)),k=arc?R*arc/Math.sin(arc):R;
  return {x:k*c*Math.sin(l),z:k*(sin0*q-cos0*s)};
 }
+// The same inverse is used for terrain samples, the chart and external links.
+// Reuse radians in the height sampling loop to avoid per-vertex allocations.
+function inverseJapan(x,z,out){
+ const d=Math.sqrt(x*x+z*z)||1,angle=d/R,s=Math.sin(angle),c=Math.cos(angle);
+ out.lat=Math.asin(c*sin0-z*s*cos0/d);
+ out.lon=lon0+Math.atan2(x*s,d*cos0*c+z*sin0*s);
+ return out;
+}
+export function coordinatesJapan({x,z}){
+ const {lat,lon}=inverseJapan(x,z,{});
+ return {lat:lat/rad,lon:lon/rad};
+}
 const fuji=projectJapan(35.36063,138.72736);
 const capitals='札幌 青森 盛岡 仙台 秋田 山形 福島 水戸 宇都宮 前橋 さいたま 千葉 東京 横浜 新潟 富山 金沢 福井 甲府 長野 岐阜 静岡 名古屋 津 大津 京都 大阪 神戸 奈良 和歌山 鳥取 松江 岡山 広島 山口 徳島 高松 松山 高知 福岡 佐賀 長崎 熊本 大分 宮崎 鹿児島 那覇'.split(' ');
 const ease=x=>x<0?0:x>1?1:x*x*(3-2*x);
@@ -51,10 +63,9 @@ export function makeJapan(){
   return mix(mix(pixel(grid,i,j),pixel(grid,i+1,j),u-i),
     mix(pixel(grid,i,j+1),pixel(grid,i+1,j+1),u-i),v-j);
  }
+ const sampleLocation={};
  function height(x,z,uv,i){
-  const d=Math.sqrt(x*x+z*z)||1,angle=d/R,s=Math.sin(angle),c=Math.cos(angle);
-  const lat=Math.asin(c*sin0-z*s*cos0/d);
-  const lon=lon0+Math.atan2(x*s,d*cos0*c+z*sin0*s);
+  const {lat,lon}=inverseJapan(x,z,sampleLocation);
   const u=65536*(.5+lon/(2*Math.PI)),v=65536*(.5-Math.asinh(Math.tan(lat))/(2*Math.PI));
   if(uv?.setXY)uv.setXY(i,u/16-3600,v/16-1600);
   let h=sample(base,u-.5,v-.5);

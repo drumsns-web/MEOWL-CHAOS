@@ -1,3 +1,4 @@
+import {ChartTiles,mapLink} from './chart-tiles.mjs';
 import {AtlasView,bindAtlas} from './atlas.mjs';
 import {English} from './english.mjs';
 import {Twilight} from './twilight.mjs';
@@ -347,6 +348,7 @@ function mapBase(c,p,map,nest,local,target,view,pilot=null,incident=null){
   c.save();c.translate(w/2-x*scale,h/2-z*scale);c.scale(scale,scale);
   drawRoads(c,(local?2.1:3.25)/scale);c.restore();
   }
+  if(japan&&!local)view.tiles?.paint(c);
   const line=(a,b,color,weight)=>{
     c.save();c.beginPath();c.moveTo(...pos(a));c.lineTo(...pos(b));
     c.strokeStyle='#11364d88';c.lineWidth=weight+3;c.stroke();
@@ -557,6 +559,13 @@ function portChart(game,selected,resetList=false){
   const route=ship?a.route:p.guide;
   const spot=selected||(ship?route:route?.survey&&route)||nearby[0];
   $('jpFinder').hidden=!japan;
+  if(japan){
+    game.atlas.tiles.spot=spot;
+    const external=$('jpExternal');
+    external.href=mapLink(spot);
+    external.title=spot.name+'を Google マップで開く（別タブ）';
+    external.ariaLabel=external.title;
+  }
   const sites=japan?japanDestinations(game,selected,route,nearby):nearby;
   const points=japan?sites:ship?[...sites,...outlooks.slice(1)]:sites;
   showChart(game,origin,spot,ship,points,q=>{
@@ -573,11 +582,11 @@ function portChart(game,selected,resetList=false){
   link.hidden=!photos;
   if(photos){
     const label=()=>{
-     link.textContent=photos.online?'実景 ON':'実景 OFF';
+     link.textContent=photos.online?'飛行実景 ON':'飛行実景 OFF';
      link.setAttribute('aria-pressed',String(photos.online));
     };
     label();
-    link.onclick=()=>{photos.reset(!photos.online);label();game.toast(photos.online?'航空写真と建物を通信で読み込みます':'通信を止めて内蔵の地形に戻しました',2)};
+    link.onclick=()=>{photos.reset(!photos.online);label();game.toast(photos.online?'飛行用の航空写真と建物を読み込みます':'飛行用の実景をオフにしました',2)};
   }
   const trial=$('trySpot');
   trial.hidden=!japan||!game.piloting;
@@ -596,7 +605,6 @@ function portChart(game,selected,resetList=false){
       $('worldMap').close();
       game.toast(spot.name+'の上空に移動しました',2.1);
     };
-    set('navHint','地図・実景は国土地理院（標高・オルソ画像・最適化ベクトルタイル）を加工。一部の建物は国交省 PLATEAU を簡略化。地名は localgovjp。');
   }
   const cancel=$('cancelCourse');
   cancel.hidden=!route;
@@ -634,7 +642,12 @@ function portChart(game,selected,resetList=false){
     b.ariaPressed=String(q===spot);
     if(q.name!==summit.name)ranges.push([q,d]);
     d.textContent=q===a.port?'停泊中':q.name===summit.name?'標高 8,850 m':range(distance(origin,q));
-    b.append(d);b.onclick=()=>{game.atlas.fit(q);portChart(game,q)};list.append(b);
+    b.append(d);b.onclick=()=>{
+      const view=game.atlas;
+      if(japan&&view.tiles.kind!=='terrain')view.tiles.focus(q);
+      else view.fit(q);
+      portChart(game,q);
+    };list.append(b);
   }
   list.scrollTop=selected&&!resetList?scroll:0;
   set('spotName',spot.name);
@@ -1136,7 +1149,14 @@ export class Roam{
     this.chartShip=!!this.piloting||!!(this.scenic&&this.nest.aboard&&this.p.grounded);
     const simple=this.chartShip||this.scenic;
     $('worldMap').classList.toggle('portMap',simple);
-    $('portPanel').hidden=$('navHint').hidden=!simple;
+    $('portPanel').hidden=!simple;
+    $('navHint').hidden=!simple||!!japan;
+    $('jpLayers').hidden=$('jpCredits').hidden=!japan;
+    if(japan){
+      const tiles=new ChartTiles(this.atlas,$('jpLayers'),$('jpTileStatus'));
+      this.atlas.tiles=tiles;
+      $('worldMap').addEventListener('close',()=>tiles.close(),{once:true});
+    }
     set('atlasHeading',this.atlasFlying()?'自動飛行中':this.chartShip?'飛行船の自動運転':simple?'ミャウルの飛行マップ':'空の旅マップ');
     if(!japan&&this.piloting)this.atlas.center(this.p,1);
     else this.atlas.locate(this.p);

@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#0a3440"><title>MEOWL CHAOS v4.24.0 | ミャウル・カオス</title><meta name="description" content="プールでいたずら、草原で自由飛行。ミャウルと空を飛んで、川で魚をつかまえよう。"><link rel="stylesheet" href="style.css?v=4.24.0"><script type="importmap">{"imports":{"./airports.mjs":"./airports.mjs?v=4.24.0","three":"./vendor/three.module.min.js","three/addons/":"./vendor/","./action.mjs":"./action.mjs?v=4.24.0","./aerial.mjs":"./aerial.mjs?v=4.24.0","./airframes.mjs":"./airframes.mjs?v=4.24.0","./atlas.mjs":"./atlas.mjs?v=4.24.0","./barrier.mjs":"./barrier.mjs?v=4.24.0","./bindings.mjs":"./bindings.mjs?v=4.24.0","./boat.mjs":"./boat.mjs?v=4.24.0","./camera.mjs":"./camera.mjs?v=4.24.0","./city.mjs":"./city.mjs?v=4.24.0","./clips.mjs":"./clips.mjs?v=4.24.0","./cockpit.mjs":"./cockpit.mjs?v=4.24.0","./english-voice.mjs":"./english-voice.mjs?v=4.24.0","./english.mjs":"./english.mjs?v=4.24.0","./homestead.mjs":"./homestead.mjs?v=4.24.0","./imagery.mjs":"./imagery.mjs?v=4.24.0","./island.mjs":"./island.mjs?v=4.24.0","./japan-data.mjs":"./japan-data.mjs?v=4.24.0","./japan.mjs":"./japan.mjs?v=4.24.0","./jet-clips.mjs":"./jet-clips.mjs?v=4.24.0","./jets.mjs":"./jets.mjs?v=4.24.0","./lifeline.mjs":"./lifeline.mjs?v=4.24.0","./locals.mjs":"./locals.mjs?v=4.24.0","./market.mjs":"./market.mjs?v=4.24.0","./meadow-cat.mjs":"./meadow-cat.mjs?v=4.24.0","./meadow.mjs":"./meadow.mjs?v=4.24.0","./miaowl-rig.mjs":"./miaowl-rig.mjs?v=4.24.0","./nest.mjs":"./nest.mjs?v=4.24.0","./orbit.mjs":"./orbit.mjs?v=4.24.0","./patrol.mjs":"./patrol.mjs?v=4.24.0","./physics.mjs":"./physics.mjs?v=4.24.0","./plateau.mjs":"./plateau.mjs?v=4.24.0","./prize.mjs":"./prize.mjs?v=4.24.0","./rescue.mjs":"./rescue.mjs?v=4.24.0","./roads.mjs":"./roads.mjs?v=4.24.0","./roam.mjs":"./roam.mjs?v=4.24.0","./rural.mjs":"./rural.mjs?v=4.24.0","./ski.mjs":"./ski.mjs?v=4.24.0","./skyguard.mjs":"./skyguard.mjs?v=4.24.0","./sound.mjs":"./sound.mjs?v=4.24.0","./summer.mjs":"./summer.mjs?v=4.24.0","./terrain.mjs":"./terrain.mjs?v=4.24.0","./twilight.mjs":"./twilight.mjs?v=4.24.0","./valley-assets.mjs":"./valley-assets.mjs?v=4.24.0","./valley.mjs":"./valley.mjs?v=4.24.0","./village.mjs":"./village.mjs?v=4.24.0","./wildlife.mjs":"./wildlife.mjs?v=4.24.0"}}</script><link rel="icon" type="image/png" sizes="48x48" href="./icon-48.png"><link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png"><link rel="manifest" href="./manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="MEOWL CHAOS"></head><body>
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="theme-color" content="#0a3440"><title>MEOWL CHAOS v4.25.0 | ミャウル・カオス</title><meta name="description" content="プールでいたずら、草原で自由飛行。ミャウルと空を飛んで、川で魚をつかまえよう。"><link rel="stylesheet" href="style.css?v=4.25.0"><script type="importmap">{"imports":{"./chart-tiles.mjs":"./chart-tiles.mjs?v=4.25.0","./airports.mjs":"./airports.mjs?v=4.25.0","three":"./vendor/three.module.min.js","three/addons/":"./vendor/","./action.mjs":"./action.mjs?v=4.25.0","./aerial.mjs":"./aerial.mjs?v=4.25.0","./airframes.mjs":"./airframes.mjs?v=4.25.0","./atlas.mjs":"./atlas.mjs?v=4.25.0","./barrier.mjs":"./barrier.mjs?v=4.25.0","./bindings.mjs":"./bindings.mjs?v=4.25.0","./boat.mjs":"./boat.mjs?v=4.25.0","./camera.mjs":"./camera.mjs?v=4.25.0","./city.mjs":"./city.mjs?v=4.25.0","./clips.mjs":"./clips.mjs?v=4.25.0","./cockpit.mjs":"./cockpit.mjs?v=4.25.0","./english-voice.mjs":"./english-voice.mjs?v=4.25.0","./english.mjs":"./english.mjs?v=4.25.0","./homestead.mjs":"./homestead.mjs?v=4.25.0","./imagery.mjs":"./imagery.mjs?v=4.25.0","./island.mjs":"./island.mjs?v=4.25.0","./japan-data.mjs":"./japan-data.mjs?v=4.25.0","./japan.mjs":"./japan.mjs?v=4.25.0","./jet-clips.mjs":"./jet-clips.mjs?v=4.25.0","./jets.mjs":"./jets.mjs?v=4.25.0","./lifeline.mjs":"./lifeline.mjs?v=4.25.0","./locals.mjs":"./locals.mjs?v=4.25.0","./market.mjs":"./market.mjs?v=4.25.0","./meadow-cat.mjs":"./meadow-cat.mjs?v=4.25.0","./meadow.mjs":"./meadow.mjs?v=4.25.0","./miaowl-rig.mjs":"./miaowl-rig.mjs?v=4.25.0","./nest.mjs":"./nest.mjs?v=4.25.0","./orbit.mjs":"./orbit.mjs?v=4.25.0","./patrol.mjs":"./patrol.mjs?v=4.25.0","./physics.mjs":"./physics.mjs?v=4.25.0","./plateau.mjs":"./plateau.mjs?v=4.25.0","./prize.mjs":"./prize.mjs?v=4.25.0","./rescue.mjs":"./rescue.mjs?v=4.25.0","./roads.mjs":"./roads.mjs?v=4.25.0","./roam.mjs":"./roam.mjs?v=4.25.0","./rural.mjs":"./rural.mjs?v=4.25.0","./ski.mjs":"./ski.mjs?v=4.25.0","./skyguard.mjs":"./skyguard.mjs?v=4.25.0","./sound.mjs":"./sound.mjs?v=4.25.0","./summer.mjs":"./summer.mjs?v=4.25.0","./terrain.mjs":"./terrain.mjs?v=4.25.0","./twilight.mjs":"./twilight.mjs?v=4.25.0","./valley-assets.mjs":"./valley-assets.mjs?v=4.25.0","./valley.mjs":"./valley.mjs?v=4.25.0","./village.mjs":"./village.mjs?v=4.25.0","./wildlife.mjs":"./wildlife.mjs?v=4.25.0"}}</script><link rel="icon" type="image/png" sizes="48x48" href="./icon-48.png"><link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png"><link rel="manifest" href="./manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="MEOWL CHAOS"></head><body>
 <main id="game">
 <div id="scene" aria-label="3Dリゾートのゲーム画面"></div>
 <div class="vignette"></div>
@@ -37,6 +37,7 @@
    <button type="button" id="speedLock" aria-pressed="false"><span>速度固定</span><b id="lockValue">OFF</b></button>
    <button type="button" id="hyperCruise" role="switch" aria-checked="false">超高速巡航 <kbd id="hyperKey" aria-hidden="true">6</kbd><span id="hyperState" aria-hidden="true">OFF</span></button>
    <button id="landHere" hidden>ここに着陸</button>
+   <a id="jpFlightSource" href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener noreferrer" title="地理院タイル一覧を開く。その他の出典はゲーム内の地図に掲載">地理院タイルを加工 ↗</a>
  </div>
  <div id="villageButtons"><button id="returnNest" hidden><span id="returnLabel">巣に戻る</span><kbd id="returnKey" aria-hidden="true">B</kbd></button><button id="toHome">家へ</button><button id="nestGo">巣を作る</button><button id="letGo" hidden>魚を放す</button></div>
  <div class="skyButtons"><button id="seasonBtn" title="季節を変える">春　南東風</button><button id="cruise" title="自動前進 F">自動前進</button></div>
@@ -75,7 +76,7 @@
 <section class="release-bar" aria-label="ゲームの更新">
   <button id="whatsNew" type="button" aria-haspopup="dialog" aria-controls="releaseNotes">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14a2 2 0 0 0 2-2V8h-4M5 20a2 2 0 0 0 2-2V4h10v14a2 2 0 0 0 2 2M5 20a2 2 0 0 1-2-2V8h4M10 8h4m-4 4h4m-4 4h3"/></svg>
-    更新情報 <span id="releaseVersion">v4.24.0</span>
+    更新情報 <span id="releaseVersion">v4.25.0</span>
   </button>
   <button id="refreshGame" type="button" title="ゲームを読み込み直す">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8.3 8.3 0 1 0-.8 6M20 4v6h-6"/></svg>更新
@@ -87,6 +88,9 @@
 <dialog id="releaseNotes" aria-labelledby="releaseHeading">
   <header><h2 id="releaseHeading">更新情報</h2><button type="button" id="closeReleases" aria-label="更新情報を閉じる" autofocus>×</button></header>
   <div class="release-list" tabindex="0">
+    <article><h3><span>v4.25.0</span>道路や滑走路を上空から探そう</h3>
+      <p>「日本の空」の地図で、地形・標準地図・航空写真を切り替えられます。目的地を選んで拡大してみてください。地図の下には出典を掲載しました。</p>
+    </article>
     <article><h3><span>v4.24.0</span>日本の空で行き先を検索</h3>
       <p>地図で「県庁所在地」や「空港・飛行場」を選べます。「羽田」や「HND」で検索して、飛びたい場所を選んでみてください。</p>
     </article>
@@ -119,7 +123,24 @@
     <button id="aerialSwitch" hidden title="国土地理院の航空写真と建物を飛行中に読み込む">実景</button>
     <button id="atlasAll">全域</button><button id="atlasHere">現在地</button>
    </div>
-   <div id="atlasBoard"><canvas width="960" height="720" id="atlasChart"></canvas><div id="atlasPins"></div><i id="mapPin" hidden></i><span id="atlasScale"></span></div>
+   <div id="jpLayers" hidden>
+    <div role="group" aria-label="地図の種類">
+     <button data-layer="terrain" aria-pressed="true">地形</button>
+     <button data-layer="std" aria-pressed="false" title="国土地理院から標準地図を読み込む">標準地図</button>
+     <button data-layer="ort" aria-pressed="false" title="国土地理院から航空写真を読み込む">航空写真</button>
+    </div>
+    <a id="jpExternal" target="_blank" rel="noopener noreferrer">Google マップで開く ↗</a>
+   </div>
+   <div id="atlasBoard"><canvas width="960" height="720" id="atlasChart"></canvas><div id="atlasPins"></div><i id="mapPin" hidden></i><span id="atlasScale"></span><span id="jpTileStatus" role="status"></span></div>
+   <div id="jpCredits" hidden>
+    <span>出典　<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener noreferrer">国土地理院</a>の地理院タイルを加工</span>
+    <details><summary>地図・実景の出典と加工内容</summary>
+     <p>標高タイルから地形を作成。標準地図と電子国土基本図（オルソ画像）をゲーム内の座標に合わせ、航路や目的地を重ねています。</p>
+     <p>飛行中の道路・建物などは<a href="https://github.com/gsi-cyberjapan/optimal_bvmap" target="_blank" rel="noopener noreferrer">国土地理院最適化ベクトルタイル</a>と国土交通省 Project <a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noopener noreferrer">PLATEAU</a> の3D都市モデル（各地方公共団体）を簡略化しています。<a href="https://www.mlit.go.jp/plateau/site-policy/" target="_blank" rel="noopener noreferrer">PLATEAU 利用条件</a></p>
+     <p>地名は Code for FUKUI の <a href="https://github.com/code4fukui/localgovjp" target="_blank" rel="noopener noreferrer">localgovjp</a>、空港の位置は <a href="https://ourairports.com/data/" target="_blank" rel="noopener noreferrer">OurAirports</a> を加工。<a href="https://www.mlit.go.jp/koku/15_bf_000310.html" target="_blank" rel="noopener noreferrer">国土交通省の空港一覧</a>を参照しました。</p>
+     <p>標準地図と航空写真は国土地理院から通信で取得します。Google マップを開くと、選択地点の緯度・経度が Google に送られます。<a href="https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html" target="_blank" rel="noopener noreferrer">国土地理院コンテンツ利用規約</a></p>
+    </details>
+   </div>
    <div id="navHint" hidden></div>
    <div class="atlasLegend"><span>▲ 現在地</span><span>━ 街道</span><button id="mapGround" hidden>地上の巣</button><button id="mapShip" hidden>飛行船</button><span>◆ 配達先</span><button id="stopAtlas">案内を止める</button></div>
   </div>
@@ -274,5 +295,5 @@
  </section>
  <div class="bind-list"></div>
  <div class="keyActions"><button class="restore">標準に戻す</button><button class="cancel">キャンセル</button><button class="save">保存</button></div>
-</dialog></main><script type="module" src="./boot.js?v=4.24.0"></script>
+</dialog></main><script type="module" src="./boot.js?v=4.25.0"></script>
 </body></html>

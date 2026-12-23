@@ -1597,3 +1597,45 @@ body[data-aid]:not([data-aid=""]) #lifeRow{left:16px;top:16px;bottom:auto;transf
  .japan #worldMap #portList button{font-size:12px}
 }
 @media(pointer:coarse){#jpSearch{font-size:16px}#jpSearch::placeholder{font-size:12px}}
+
+#jpFlightSource{display:none}
+@media(max-aspect-ratio:4/5){
+ body.japan.cockpit #toast{top:max(62%,calc(35.7vh + 244px))}
+}
+.japan #jpFlightSource{display:block;text-align:center;font-size:11px;line-height:1.4;padding:3px 0;pointer-events:auto;touch-action:manipulation;background:#103447;color:#d0f7ef;text-underline-offset:2px}
+@media(max-width:365px){
+ .japan #atlasExtent{display:none}
+}
+/* Japan chart layers are independent of the in-flight imagery switch. */
+.japan .atlasLeft{min-width:0}
+#jpLayers,#jpLayers [role=group],#jpCredits{display:flex;align-items:center}
+#jpLayers{justify-content:space-between;gap:5px;margin-bottom:8px;flex-wrap:wrap}
+#jpLayers [role=group]{padding:3px;gap:2px;border:1px solid #addfd84d;background:#062b3f9c;border-radius:13px}
+#worldMap #jpLayers button{padding:7px 15px;background:none;color:#d5eeec;font-size:13px;white-space:nowrap;border-radius:9px}
+#worldMap #jpLayers button:hover{background:#ffffff1c}
+#worldMap #jpLayers button[aria-pressed=true]{background:#ffdd8c;color:#352c19;box-shadow:0 2px 4px #001f3377}
+#jpLayers a,#jpCredits a{color:#a9f9e5;text-underline-offset:3px;touch-action:manipulation}
+#jpExternal{font-size:13px;padding:7px 2px;white-space:nowrap}
+#jpTileStatus:not(:empty){position:absolute;right:2.5%;bottom:3%;border-radius:8px;background:#072f43e8;font-size:12px;padding:5px 9px;pointer-events:none}
+#jpCredits{justify-content:space-between;flex-wrap:wrap;color:#daefed;font-size:12px;line-height:1.65;gap:2px 10px;margin:7px 1px 0}
+#jpCredits summary{color:#ffe2a1;cursor:pointer;padding-block:3px}
+#jpCredits p{font-size:12px;line-height:1.7;margin:5px 0}
+#jpCredits details[open]{width:100%;padding:5px 10px;background:#08263799;border-radius:10px}
+#worldMap :is(#jpLayers,#jpCredits) :is(a,summary,button):focus-visible{outline:2px solid white;outline-offset:2px}
+@media(max-width:860px),(max-height:510px){
+ #worldMap #jpLayers button{padding:7px 9px;font-size:12px}
+ #jpLayers{margin-bottom:4px}
+ #jpExternal,#jpTileStatus:not(:empty){font-size:11px}
+ #jpCredits{font-size:11px;justify-content:center;line-height:1.4}
+ .japan .atlasZoom small{display:none}
+ .japan #aerialSwitch{margin-left:auto}
+}
+@media(max-width:690px){
+ #worldMap #jpLayers button{padding:7px 6px}
+ .japan #worldMap .atlasZoom button{padding-inline:5px}
+ .japan #worldMap .atlasZoom :is(#atlasIn,#atlasOut){width:31px}
+ #jpLayers [role=group]{gap:0}
+}
+@media(orientation:landscape) and (max-height:500px) and (min-width:530px){
+ .japan #worldMap.portMap #atlasBoard{max-width:max(200px,calc(122dvh - 198px))}
+}
