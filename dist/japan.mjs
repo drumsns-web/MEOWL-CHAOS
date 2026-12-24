@@ -95,7 +95,7 @@ export function makeJapan(){
  sites.push(lighthouse);
  for(const q of [...sites,...fields])Object.assign(q,{waypoint:true,y:Math.ceil(height(q.x,q.z))+130});
  function place(x,z){
-  for(const q of places.sights)if((q.metro||q.regional)&&(x-q.x)**2+(z-q.z)**2<Math.min(110,q.range+24)**2)return q.pref+' '+q.name;
+  for(const q of places.sights)if((q.metro||q.regional||q.venue)&&(x-q.x)**2+(z-q.z)**2<Math.min(110,q.range+24)**2)return q.pref+' '+q.name;
   if((x-lighthouse.x)**2+(z-lighthouse.z)**2<510**2)return '神奈川県 藤沢市 江の島'+(height(x,z)<.5?'沖':'');
   if((x-fuji.x)**2+(z-fuji.z)**2<5500**2)return '富士山';
   let near,dist=Infinity;
@@ -129,7 +129,7 @@ export function makeJapan(){
  }
  return {height,footing,blocks,bridgeCeiling:places.ceiling,place,sites,seats,castles:places.castles,sights:[lighthouse,...places.sights],airports:fields,chart,renderChart,tint,fuji,towns3D,urban,above,flightFloor,
   build(scene,soft,surface){
-   country=soft?null:countryside(scene,height,projectJapan,urban);
+   country=soft?null:countryside(scene,height,projectJapan,urban,places);
    return buildJapan.call(this,scene,soft,surface,country);
   },
    spawn:{x:fuji.x+4500,z:fuji.z+19100,y:1880,yaw:Math.PI-.23,hold:true,lift:1000,craft:'rotor'}};

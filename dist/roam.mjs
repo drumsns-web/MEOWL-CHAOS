@@ -2135,7 +2135,7 @@ export class Roam{
       set('moonGuide',this.light.mode===2||p.y>=6000?'月 '+bearing(eye,moonDirection):'');
     }
     const range3D=ship?Math.hypot(ship.x-p.x,ship.y-p.y,ship.z-p.z):0;
-    if(japan)set('jpLocation',japan.place(p.x,p.z));
+    if(japan)set('jpLocation',this.sightView?this.sightView.name:japan.place(p.x,p.z));
     const ward=$('wingWard'),inside=protectedByShip(ship,p);
     const ski=p.skis,here=ski?'':this.skiLocation();
     const boat=p.boat;

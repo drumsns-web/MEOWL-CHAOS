@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.js';
 import {bake,box,cyl,shape} from './village.mjs';
 import {tokyoSites,drawTokyo,crossingCrowd} from './tokyo.mjs';
 import {landmarks,drawLandmark,bridgeCeiling,bridgeReserve} from './landmarks.mjs';
+import {venues,drawVenue} from './venues.mjs';
 import {forts,spires} from './castle-data.mjs';
 
 // Visible tiers, not internal storeys. Ruins without a standing keep
@@ -50,10 +51,14 @@ export function monuments(project,height){
  }
  for(const [id,name,pref,lat,lon,h] of spires)if(id!==227)add(sights,id,name,pref,lat,lon,'展望施設',id===211?'中部電力 MIRAI TOWER':'',{h,range:65});
  for(const [id,name,lat,lon,aliases,h,range,view] of tokyoSites)
-  add(sights,id,name,'東京都',lat,lon,id===307?'駅前広場':'東京の名所',aliases,{h,range,view,metro:true});
+  add(sights,id,name,'東京都',lat,lon,id===307?'駅前広場':'東京の名所',aliases+(id===306?' 野球 球場 スタジアム 大型会場 東京ドームシティ 巨人':''),{h,range,view,metro:true});
  for(const [id,name,pref,lat,lon,aliases,h,range,view] of landmarks){
   const kind=aliases.includes('神社')?'神社':aliases.includes('寺院')?'寺院':'名所';
   add(sights,id,name,pref,lat,lon,kind,aliases,{h,range,view,regional:true});
+ }
+ for(const [id,name,pref,lat,lon,aliases,h,range,view] of venues){
+  const kind=id<=511?'球場':id<=516?'スタジアム':id<=523?'大型会場':id<=530?'遊園地':'高層ビル';
+  add(sights,id,name,pref,lat,lon,kind,aliases,{h,range,view,venue:true});
  }
  const rainbow=sights.find(q=>q.id===453);
  let low=false;
@@ -66,7 +71,7 @@ export function monuments(project,height){
    if(q.id===450&&Number.isFinite(q.base)){
     const shore=Math.hypot(x-q.x-160,z-q.z-145);
     h+=(q.base-h)*smooth((127-shore)/53);
-   }else if(q.regional&&Number.isFinite(q.base)&&q.id!==453){
+   }else if((q.regional||q.venue)&&Number.isFinite(q.base)&&q.id!==453){
     h+=(q.base-h)*smooth((q.range*1.14-d)/(.32*q.range));
    }else if(q.id===307&&Number.isFinite(q.base))h+=(q.base-h)*smooth((119-d)/36);
    else if(q.id===227&&Number.isFinite(q.base)){
@@ -97,6 +102,7 @@ export function monuments(project,height){
    q.y=q.base+Math.max(130,h+80);
    const x=q.x+d*.55,z=q.z+d*.835;
    q.preview={x,z,y:Math.max(height(x,z)+37,q.base+(q.h?h*.66+12:q.range>90?170:h*.57+18)),yaw:Math.atan2(.55,-.835)};
+   if(q.id===409){q.view=[30,149,48];q.aim=5}
    if(q.id===59)q.view=[-100,45,79];
    if(q.id===29)q.view=[87,57,59];
    if(q.id===92||q.id===44)q.view=[98,-56,72];
@@ -127,7 +133,7 @@ export function monuments(project,height){
    for(const q of all){
     // Keep skyline silhouettes at long range. Small sites need only
     // a few kilometres, with a margin to avoid rebuilding on each turn.
-    const limit=q.regional&&q.h<90
+    const limit=(q.regional||q.venue)&&q.h<90
      ?(soft?1400:5400)+q.range*2
      :soft?2800:q.id===301||q.id===302?19700:12500;
     const draw=Math.hypot(q.x-p.x,q.z-p.z,q.base-p.y)<limit+(q.root?.parent===scene?240:0);
@@ -182,7 +188,7 @@ function roofIndex(geo){
 }
 function make(q,low){
  const g=q.root=new T.Group();
- if(q.regional)drawLandmark(g,q,low);else if(q.metro)drawTokyo(g,q,low);else if(q.h)spire(g,q);else fort(g,q);
+ if(q.venue)drawVenue(g,q,low);else if(q.regional)drawLandmark(g,q,low);else if(q.metro)drawTokyo(g,q,low);else if(q.h)spire(g,q);else fort(g,q);
  bake(g,true);
  // Compute collision planes only when a character actually comes close.
  q.sample=(x,z)=>{

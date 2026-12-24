@@ -262,7 +262,7 @@ function pool(scene,kind,count){
  };
 }
 
-export function countryside(scene,height,project,urban){
+export function countryside(scene,height,project,urban,places){
  const sheet=document.createElement('canvas'),cell=document.createElement('canvas');
  sheet.width=sheet.height=1024;cell.width=cell.height=256;
  const brush=sheet.getContext('2d'),pen=cell.getContext('2d',{willReadFrequently:true});
@@ -335,7 +335,7 @@ export function countryside(scene,height,project,urban){
   near.sort((a,b)=>a.distance-b.distance);
   const left={...limits};
   for(const t of near){
-   if(left[t.kind]<=0||urban.floor(t.x,t.z,false)>t.y+.1)continue;
+   if(left[t.kind]<=0||places?.reserve(t.x,t.z,3)||urban.floor(t.x,t.z,false)>t.y+.1)continue;
    const h=t.h*t.scale*Math.min(1,left[t.kind]/350);
    batches[t.kind].put(t.x,t.y,t.z,t.yaw,h,t.tone);
    if(h>3)groves.push(t);

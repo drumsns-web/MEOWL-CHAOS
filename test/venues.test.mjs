@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {makeJapan,projectJapan,destinationMatch} from '../dist/japan.mjs';
+import {monuments} from '../dist/sights.mjs';
+import {Scene} from '../dist/vendor/three.module.min.js';
+
+const j=makeJapan(),sites=j.sights.filter(q=>q.venue);
+test('Venue search includes the earlier domes, shrines and normalized names',()=>{
+ const find=s=>j.sights.filter(q=>destinationMatch(q,s));
+ assert.equal(sites.length,40);
+ assert.equal(find('球場').length,13);
+ assert.equal(find('神社').length,11);
+ assert.equal(find('寺院').length,13);
+ assert.equal(find('遊園地').length,7);
+ for(const [key,id] of [['サンシャイン６０',531],['USJ',526],['TDL',524],['TDS',525],['甲子園',508],['西新宿 三角ビル',533],['武道館',517],['球場 東京ドーム',306],['球場 札幌',451]]){
+  assert.ok(find(key).some(q=>q.id===id),key);
+ }
+});
+test('Fields stay open, while domes and skyscrapers have solid roofs',()=>{
+ for(const [id,min,max] of [[508,1,4],[512,1,4],[509,69,74],[511,82,86],[531,238,241],[533,209,211]]){
+  const q=sites.find(z=>z.id===id),h=j.footing(q.x,q.z)-q.base;
+  assert.ok(min<h&&h<max,q.name+' '+h);
+ }
+});
+test('Venue previews and geometry in both modes fit inside the intended envelopes',()=>{
+ for(const soft of [true,false]){
+  const scene=new Scene(),m=monuments(projectJapan,j.height);
+  m.init();const tick=m.attach(scene,soft);
+  for(const q of m.sights.filter(q=>q.venue)){
+   const p=q.preview;tick(p);
+   assert.ok(p.y>j.above(p.x,p.z)+4,q.name);
+   assert.equal(q.root.children.length,1);
+   const geo=q.root.children[0].geometry,pos=geo.attributes.position;
+   assert.ok(geo.attributes.normal.array.every(Number.isFinite));
+   assert.ok(geo.index.array.every(i=>i<pos.count));
+   for(let i=0;i<pos.count;i++){
+    assert.ok(Math.hypot(pos.getX(i),pos.getZ(i))<q.range,q.name+' radius');
+    assert.ok(pos.getY(i)<=q.h+1,q.name+' height '+pos.getY(i));
+   }
+  }
+  tick({x:0,y:100000,z:0});assert.equal(scene.children.length,0);
+ }
+});
