@@ -41,6 +41,17 @@ test('Famous buildings and subsidiary keeps have roof surfaces above terrain',()
   assert.ok(w.footing(q.x+dx,q.z+dz)>q.base+20,q.name);
  }
 });
+test('Tokyo preview keeps both the temple and tower within the scene geometry budget',()=>{
+ for(const soft of [true,false]){
+  const m=monuments(projectJapan,w.height),scene=new Scene();
+  m.init();const tick=m.attach(scene,soft);
+  tick(at(452).preview);
+  for(const id of [302,452])assert.equal(m.sights.find(q=>q.id===id).root.parent,scene);
+  const triangles=scene.children.reduce((sum,g)=>sum+g.children[0].geometry.index.count/3,0);
+  assert.ok(triangles<(soft?55000:245000),String(triangles));
+  tick({x:0,y:1e5,z:0});
+ }
+});
 test('New sites batch to one finite mesh each and unload in both rendering modes',()=>{
  for(const soft of [true,false]){
   const m=monuments(projectJapan,()=>0),scene=new Scene();

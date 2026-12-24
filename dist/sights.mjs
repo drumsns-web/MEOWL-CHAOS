@@ -125,7 +125,12 @@ export function monuments(project,height){
   low=soft;
   return p=>{
    for(const q of all){
-    const draw=Math.hypot(q.x-p.x,q.z-p.z,q.base-p.y)<(soft?2800:q.id===301||q.id===302?19700:12500);
+    // Keep skyline silhouettes at long range. Small sites need only
+    // a few kilometres, with a margin to avoid rebuilding on each turn.
+    const limit=q.regional&&q.h<90
+     ?(soft?1400:5400)+q.range*2
+     :soft?2800:q.id===301||q.id===302?19700:12500;
+    const draw=Math.hypot(q.x-p.x,q.z-p.z,q.base-p.y)<limit+(q.root?.parent===scene?240:0);
     if(draw){
      if(!q.root)make(q,low);
      if(q.root.parent!==scene)scene.add(q.root);
@@ -178,7 +183,12 @@ function roofIndex(geo){
 function make(q,low){
  const g=q.root=new T.Group();
  if(q.regional)drawLandmark(g,q,low);else if(q.metro)drawTokyo(g,q,low);else if(q.h)spire(g,q);else fort(g,q);
- bake(g,true);q.sample=roofIndex(g.children[0].geometry);
+ bake(g,true);
+ // Compute collision planes only when a character actually comes close.
+ q.sample=(x,z)=>{
+  q.sample=roofIndex(g.children[0].geometry);
+  return q.sample(x,z);
+ };
  g.position.set(q.x,q.base,q.z);g.name=q.name;
 }
 

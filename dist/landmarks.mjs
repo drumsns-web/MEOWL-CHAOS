@@ -75,6 +75,8 @@ export const landmarks=[
 const pi=Math.PI,tau=2*pi,white=0xfff6df,stone=0x968f82,tile=0x364959,cedar=0x573221,
  vermilion=0xd53817,gold=0xe4af3a,copper=0x528880,metal=0xc5cfd5,glass=0x355369,wood=0xa36b41,ink=0x202d38;
 const orb=new T.SphereGeometry(1,20,14);
+const leaves=[new T.SphereGeometry(1,9,6),new T.SphereGeometry(1,6,4)];
+function canopy(g,c,x,y,z,w,h,d){shape(g,leaves[g.userData.low?1:0],c,x,y,z,w,h,d)}
 function oval(g,c,x,y,z,a,b=a,d=a){return shape(g,orb,c,x,y,z,a,b,d)}
 function beam(g,c,x,y,z,X,Y,Z,w,d=w){line(g,c,vec(x,y,z),vec(X,Y,Z),w,d)}
 const signs=[-1,1];
@@ -164,7 +166,7 @@ function avenue(g,len,wide,trees=true){
   if(trees){
    const k=i%3,X=x+s*(6+k*1.35);
    barrel(g,cedar,X,z,0,.57,5,.48,7);
-   oval(g,[0x426642,0x315c44,0x567a43][k],X,6+k,z,4,5+k,3.9);
+   canopy(g,[0x426642,0x315c44,0x567a43][k],X,6+k,z,4,5+k,3.9);
   }
  }
 }
@@ -317,7 +319,7 @@ function palace(g){
   pine(g,x,z,8,1.2+i%3*.39);
  }
  for(let i=0;i<12;i++)pine(g,-44-(i%3)*6,i*12-62,7.7,1.41);
- for(let i=0;i<12;i++)oval(g,0x68824a,49+i*9,6,80-5*Math.sin(i),17,4,12);
+ for(let i=0;i<12;i++)canopy(g,0x68824a,49+i*9,6,80-5*Math.sin(i),17,4,12);
  const start=g.children.length;
  gate(g,-48,0,14,cedar,false);
  for(let i=start;i<g.children.length;i++){
@@ -353,13 +355,18 @@ function palace(g){
  for(let i=0;i<62;i++){
   const x=i<22?-72-8*Math.sin(i*1.8):-205+8*Math.sin(i*1.8);
   const z=i<22?69-i*6:59-(i-22)*5;
-  if(i>=22||Math.abs(z)>16)oval(g,i%2?0x315c39:0x4a7239,x,i<22?11:22,z,9,5+i%5,8);
+  if(i>=22||Math.abs(z)>16)canopy(g,i%2?0x315c39:0x4a7239,x,i<22?11:22,z,9,5+i%5,8);
  }
 }
 
 function pine(g,x,z,y=0,k=1){
+ if(g.userData.low){
+  box(g,cedar,x,y+2*k,z,.8*k,4*k,.8*k);
+  canopy(g,0x426d3d,x,y+5*k,z,4*k,3.7*k,3.7*k);
+  return;
+ }
  barrel(g,cedar,x,z,y,.42*k,4*k,.27*k,7);
- for(let i=0;i<3;i++)oval(g,[0x345837,0x426d3d,0x587738][i],x+k*Math.sin(i*3.6)*2,y+(3+i*1.72)*k,z+(1-i)*k,(4-i*.6)*k,1.72*k,(3.4-i*.49)*k);
+ for(let i=0;i<3;i++)canopy(g,[0x345837,0x426d3d,0x587738][i],x+k*Math.sin(i*3.6)*2,y+(3+i*1.72)*k,z+(1-i)*k,(4-i*.6)*k,1.72*k,(3.4-i*.49)*k);
 }
 function temple(g,n){
  const dark=[6,20,29,32,48,52,56,59,61].includes(n),post=dark?cedar:vermilion;
@@ -433,7 +440,7 @@ function temple(g,n){
   for(const s of signs)for(let i=0;i<10;i++){
    const x=s*(26+6*Math.cos(i*.45)),z=i*4-21;
    pine(g,x,z,0,.82+i%3*.32);
-   oval(g,0x648142,x,.34,z,3.91,1.91,3.4);
+   canopy(g,0x648142,x,.34,z,3.91,1.91,3.4);
   }
   if(n===26){
    for(let j=0;j<3;j++){
@@ -767,6 +774,7 @@ function heritage(g,n){
  }
 }
 export function drawLandmark(g,q,low){
+ g.userData.low=low;
  const n=q.id-400;
  if(n===13)palace(g);
  else if(n===53)rainbow(g,low);
