@@ -20,6 +20,7 @@ const pi=Math.PI,tau=2*pi,white=0xf4f5f2,silver=0xc6d1d5,steel=0x8393a1,slate=0x
 const vec=(...a)=>new T.Vector3(...a),up=vec(0,1,0);
 const polar=(a,r,y)=>vec(Math.sin(a)*r,y,Math.cos(a)*r);
 const cylGeo=new Map();
+export {barrel,line,turn,face,vec,bands};
 function barrel(g,c,x,z,y,b,h,t=b,n=32){
  const ratio=t/b,key=n+'|'+ratio;
  if(!cylGeo.has(key))cylGeo.set(key,new T.CylinderGeometry(ratio,1,1,n));

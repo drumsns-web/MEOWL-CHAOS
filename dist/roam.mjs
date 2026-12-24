@@ -626,7 +626,7 @@ function portChart(game,selected,resetList=false){
       nest.estate.dock=next;
       Object.assign(p,{x:next.x,y:next.y+.025,z:next.z,heading:Math.PI+next.yaw,groundSpeed:0,guide:null});
       nest.estate.saveShip();
-      game.sightView=spot.metro&&game.inCockpit?spot:null;
+      game.sightView=spot.aim!=null&&game.inCockpit?spot:null;
       if(game.sightView)game.follow.reset();
       game.follow.snap=true;game.lastUI=-1;
       $('worldMap').close();
@@ -1009,14 +1009,18 @@ export class Roam{
     this.p=new Soar(surface,(x,z)=>deck(x,z)??Math.max(pierAt(x,z),this.world.groundAt(x,z),flowerTop(x,z),bridgeTop(x,z)),this.world.perchAt);
     this.p.block=(...args)=>pierBlocked(...args)||this.nest.block(...args)||this.village.block(...args);
     if(japan){
-      const ground=(x,z)=>deck(x,z)??japan.footing(x,z);
+      const ground=(x,z)=>deck(x,z)??japan.footing(x,z,this.p?.y);
       this.p=new Soar(ground,ground,this.world.perchAt);
-      this.p.onRoof=(x,z)=>japan.footing(x,z)>japan.height(x,z)+.4;
+      this.p.onRoof=(x,z)=>japan.footing(x,z,this.p?.y)>japan.height(x,z)+.4;
       this.p.block=(x,z,y,walking)=>japan.blocks(x,z,y,walking)||this.nest.block(x,z,y,walking);
       $('jpLocation').hidden=false;
     }
     window.addEventListener('pagehide',()=>{if(this.p.boat)this.saveBoat(this.p.boat)});
     this.p.resolveMotion=(p,from)=>{
+      const ceiling=japan?.bridgeCeiling?.(p.x,p.z);
+      if(from.y<ceiling&&p.y>ceiling-1.4){
+        p.y=ceiling-1.4;p.rise=Math.min(0,p.rise);
+      }
       const {barrier,dock}=this.nest.estate;
       this.nest.estate.resolve(p,from);
       if(barrier.resolve(dock,p,from)){
@@ -1715,7 +1719,7 @@ export class Roam{
       if(this.sightView){
         const q=this.sightView;
         camera.position.set(a.x-26*Math.sin(a.yaw),a.y+6,a.z+26*Math.cos(a.yaw));
-        const target=q.base+(q.id===307?27:q.id===308?32:q.id===227?109:q.h*.5);
+        const target=q.base+(q.id===307?27:q.id===308?32:q.id===227?109:q.aim);
         const pitch=Math.atan2(camera.position.y-target,distance(camera.position,q));
         camera.rotation.set(-clamp(pitch+follow.viewPitch,-1.55,1.55),follow.viewYaw,0,'YXZ');
         camera.near=.19;camera.far=2200;camera.fov=camera.aspect<.86?79:55;camera.updateProjectionMatrix();

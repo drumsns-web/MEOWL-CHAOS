@@ -95,7 +95,7 @@ export function makeJapan(){
  sites.push(lighthouse);
  for(const q of [...sites,...fields])Object.assign(q,{waypoint:true,y:Math.ceil(height(q.x,q.z))+130});
  function place(x,z){
-  for(const q of places.sights)if(q.metro&&(x-q.x)**2+(z-q.z)**2<Math.min(110,q.range+24)**2)return q.pref+' '+q.name;
+  for(const q of places.sights)if((q.metro||q.regional)&&(x-q.x)**2+(z-q.z)**2<Math.min(110,q.range+24)**2)return q.pref+' '+q.name;
   if((x-lighthouse.x)**2+(z-lighthouse.z)**2<510**2)return '神奈川県 藤沢市 江の島'+(height(x,z)<.5?'沖':'');
   if((x-fuji.x)**2+(z-fuji.z)**2<5500**2)return '富士山';
   let near,dist=Infinity;
@@ -114,7 +114,8 @@ export function makeJapan(){
  const flightFloor=(x,z)=>Math.max(towns3D.flightFloor(x,z),urban.floor(x,z,true),country?.floor(x,z,true)??-Infinity);
  // Allow a foot-sized margin on narrow ledges. Aircraft still use the
  // wider approach envelope, and the map reports the ground elevation.
- function footing(x,z){
+ function footing(x,z,y=Infinity){
+  if(y<places.ceiling(x,z))return height(x,z);
   let top=above(x,z);
   if(places.reserve(x,z,1)||Math.hypot(x-lighthouse.x,z-lighthouse.z)<30){
    for(const [a,b] of [[.34,0],[-.34,0],[0,.34],[0,-.34]])
@@ -123,10 +124,10 @@ export function makeJapan(){
   return top;
  }
  function blocks(x,z,y,walking){
-  const roof=footing(x,z);
+  const roof=footing(x,z,y);
   return roof>y+(walking?.32:.08)&&roof>height(x,z)+.05;
  }
- return {height,footing,blocks,place,sites,seats,castles:places.castles,sights:[lighthouse,...places.sights],airports:fields,chart,renderChart,tint,fuji,towns3D,urban,above,flightFloor,
+ return {height,footing,blocks,bridgeCeiling:places.ceiling,place,sites,seats,castles:places.castles,sights:[lighthouse,...places.sights],airports:fields,chart,renderChart,tint,fuji,towns3D,urban,above,flightFloor,
   build(scene,soft,surface){
    country=soft?null:countryside(scene,height,projectJapan,urban);
    return buildJapan.call(this,scene,soft,surface,country);
