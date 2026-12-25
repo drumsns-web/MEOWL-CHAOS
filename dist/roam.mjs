@@ -2335,8 +2335,10 @@ export class Roam{
     const vessel=this.piloting&&this.nest.estate.dock;
     const ride=vessel||(this.nest.aboard&&p.grounded&&this.nest.estate.dock);
     const speed=ride?(ride.sonic||ride.groundSpeed>220?ride.groundSpeed:Math.hypot(ride.groundSpeed||0,ride.verticalSpeed||0)):Math.hypot(p.groundSpeed,p.verticalSpeed);
-    set('skyHeight',boat&&!boat.yacht?'0':p.y<999.5?String(Math.round(p.y)):(p.y/1000).toFixed(p.y<99950?1:0));
-    set('heightUnit',p.y<999.5?'m':'km');
+    set('heightLabel',engine?'針路':'高度');
+    const course=engine?(Math.round(boat.heading*180/Math.PI)%360+360)%360:0;
+    set('skyHeight',engine?course+'°':boat&&!boat.yacht?'0':p.y<999.5?String(Math.round(p.y)):(p.y/1000).toFixed(p.y<99950?1:0));
+    set('heightUnit',engine?['北','北東','東','南東','南','南西','西','北西'][Math.round(course/45)%8]:p.y<999.5?'m':'km');
     const hyper=!!vessel?.hyper;
     const wideSpeed=hyper||!!(ride||boat?.sea)&&speed>=220;
     $('skySpeed').classList.toggle('hyper',wideSpeed);

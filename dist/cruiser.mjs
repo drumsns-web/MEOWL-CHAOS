@@ -26,7 +26,7 @@ function local(b,x,z){
 }
 export function cruiserState(x,z,h=0){
  if(!openSea(x,z,17))return null;
- const b={...seaBoat(x,z,h),y:0,yacht:true,mode:'helm',u:0,v:-4.12,face:0,engine:{machLimit:3}};
+ const b={...seaBoat(x,z,h),y:0,yacht:true,mode:'helm',u:0,v:-4.12,face:0,rudder:0,engine:{machLimit:3}};
  resetSeaJet(b);
  b.seat=i=>{
   const [x,y,z,r]=[[2.6,.48,-.37,-PI/2],[2.6,.48,2.42,-PI/2],[-2.56,.54,8.85,0]][i]||[b.u,.64,b.v,0];
@@ -153,11 +153,18 @@ function salon(root){
   box(g,teal,s*1.14,3.48,-5.63,1.12,.48,.04,0,-s*.12,-.2);
   for(let j=0;j<4;j++)box(lamps,j===0?0xffd158:mint,s*(.78+j*.235),3.33,-5.39,.121,.052,.113);
  }
- ring(g,gold,0,3.36,-5.19,.46,.052);
- for(let j=0;j<4;j++)box(g,wood,0,3.36,-5.19,.055,1.12,.082,j*PI/4);
- ball(g,mint,0,3.36,-5.12,.15);
- cyl(g,navy,0,2.48,-4.12,.18,.56);box(g,teal,0,2.8,-4.12,1.34,.24,1.16);
- box(g,teal,0,3.18,-3.61,1.34,1,.21);
+ const wheel=group(root),chair=group(root);
+ wheel.position.set(0,3.36,-5.19);
+ ring(wheel,gold,0,0,0,.46,.052);
+ for(let j=0;j<4;j++)box(wheel,wood,0,0,0,.055,1.12,.082,j*PI/4);
+ // Mark the top spoke so even a small turn is visible in open water.
+ box(wheel,red,0,.46,0,.106,.114,.117);
+ box(wheel,ivory,0,.544,0,.08,.078,.099);
+ ball(wheel,navy,0,0,.06,.17,.17,.094);
+ ball(wheel,mint,0,0,.102,.128,.128,.084);
+ cyl(chair,navy,0,2.48,-4.12,.18,.56);box(chair,teal,0,2.8,-4.12,1.34,.24,1.16);
+ box(chair,teal,0,3.18,-3.61,1.34,1,.21);
+ bake(wheel,true);bake(chair,true);
  // Galley with sink, stove and enamel mugs
  box(g,teal,-2.9,2.77,-2.36,1.2,1.08,4.75);
  box(g,ivory,-2.84,3.34,-2.36,1.4,.13,4.94);
@@ -216,7 +223,7 @@ function salon(root){
  bake(g,true);bake(lid,true);bake(lamps);bake(panes);
  const glass=panes.children[0];glass.material=glass.material.clone();
  Object.assign(glass.material,{transparent:true,opacity:.21,depthWrite:false});glass.userData.glass=true;glass.renderOrder=103;
- return lid;
+ return {lid,wheel,chair};
 }
 function assembly(root){
  const frame=group(root),car=group(root),top=group(root);
@@ -396,7 +403,7 @@ function showJets(jets,b,time){
 }
 function makeRig(scene,estate){
  const root=group(scene);deck(root);
- const lid=salon(root),parts=assembly(root);
+ const {lid,wheel,chair}=salon(root),parts=assembly(root);
  const guard=group(root);guard.rotation.y=PI;
  const ship={root:guard,craft:'cruiser',pods:defensePods(guard,stations)};
  const shield=new T.Mesh(new T.SphereGeometry(1,24,14),new T.MeshBasicMaterial({
@@ -409,7 +416,7 @@ function makeRig(scene,estate){
  const home={dock:{craft:'cruiser'},barrier,scene,ship,get flock(){return estate.flock||[]}};
  const wash=group(root);wash.rotation.y=PI;wash.scale.set(4,1,2.6);
  const foam=wake(wash);foam.renderOrder=101;
- return {root,home,shield,lid,meters:enginePanel(root),jets:sternDrive(root),spray:sprayRig(root),foam,wash,track:[],...parts};
+ return {root,home,shield,lid,wheel,chair,meters:enginePanel(root),jets:sternDrive(root),spray:sprayRig(root),foam,wash,track:[],...parts};
 }
 const zones=[
  [-3.79,3.79,-7.34,-6.6],[-3.83,-3.27,-7,6.42],[3.27,3.83,-7,6.42],
@@ -441,7 +448,7 @@ export function carrierLanding(world,site){
 }
 function halt(b){
  resetSeaJet(b);
- Object.assign(b,{speed:0,boost:false,anchored:true,blocked:false,accelerating:false,
+ Object.assign(b,{speed:0,rudder:0,boost:false,anchored:true,blocked:false,accelerating:false,
    side:0,heave:0,rock:0,power:0});
 }
 export class Cruiser{
@@ -504,6 +511,7 @@ export class Cruiser{
   this.sync();this.save();this.draw();
  }
  mode(mode){
+  this.grip=null;
   const b=this.b,g=this.game;
   halt(b);
   if(mode==='walk'){
@@ -591,11 +599,34 @@ export class Cruiser{
   this.ride={up,t:0};b.mode='lift';this.liftY=up?D:H+.2;
   g.sfx.play('doorOpen',.4,.86);g.follow.center();g.lastUI=-1;
  }
+ // Use the rendered wheel's position, including when looking to one side.
+ gripWheel(camera,rect,x,y){
+  if(!this.sailing||!this.game.follow.firstPerson||!this.rig?.wheel)return false;
+  const p=this.rig.wheel.getWorldPosition(new T.Vector3()).applyMatrix4(camera.matrixWorldInverse);
+  if(p.z>=-camera.near)return false;
+  const radius=.58*rect.height*camera.projectionMatrix.elements[5]/(-2*p.z);
+  p.applyMatrix4(camera.projectionMatrix);
+  const cx=rect.left+(p.x+1)*rect.width/2,cy=rect.top+(1-p.y)*rect.height/2;
+  if(Math.hypot(x-cx,y-cy)>radius)return false;
+  this.grip={cx,radius,x};
+  return true;
+ }
  update(dt,input){
   const b=this.b,g=this.game,p=g.p;
   b.walk=0;
+  if(!this.sailing||!g.follow.firstPerson)this.grip=null;
   if(this.sailing){
+   if(this.grip){
+    const {cx,radius,x}=this.grip;
+    const offset=(x-cx)/radius;
+    input={...input,turn:Math.sign(offset)*clamp((Math.abs(offset)-.1)/.7,0,1)};
+   }
+   const heading=b.heading;
    boatTick(p,dt,input);
+   b.rudder=mix(b.rudder,clamp(input.turn||0,-1,1),1-Math.exp(-11*dt));
+   if(Math.abs(b.rudder)<.001)b.rudder=0;
+   // Free look stays relative to the bow, including while turning in place.
+   if(g.follow.firstPerson)g.follow.yaw-=b.heading-heading;
    b.heave=b.rock=0;
    if(!this.saved||Math.hypot(b.x-this.saved.x,b.z-this.saved.z)>Math.max(80,Math.abs(b.speed)*.85))this.save();
   }else{
@@ -643,6 +674,8 @@ export class Cruiser{
   r.root.visible=true;r.root.position.set(b.x,b.y,b.z);r.root.rotation.y=-b.heading;
   Object.assign(r.home.dock,{x:b.x,y:b.y,z:b.z,yaw:b.heading+PI});
   r.shield.visible=r.home.barrier.defense;
+  r.wheel.rotation.z=-b.rudder*1.98;
+  r.chair.visible=!(p.boat===b&&g.follow.firstPerson&&b.mode==='helm'&&!g.guard.seated);
   r.lid.visible=p.boat!==b||g.follow.firstPerson||!['walk','sofa','bed'].includes(b.mode)||g.guard.seated;
   r.top.visible=this.ready;r.car.visible=r.frame.visible=this.linked;
   r.frame.scale.y=this.docking?1-.6*smooth(this.docking,0,2.4):1;
@@ -674,8 +707,20 @@ export class Cruiser{
   player.visible=!eyes;
   camera.near=.09;
   if(eyes){
-   camera.position.set(g.p.x,g.p.y+1.18,g.p.z);
-   camera.rotation.set(-follow.viewPitch,follow.viewYaw,0,'YXZ');camera.fov=77;
+   if(b.mode==='helm'){
+    // Frame the two displays as well as the wheel. Move only the eye,
+    // not the player or helm, when there is less horizontal space.
+    const narrow=1-smooth(camera.aspect,.58,1.44);
+    camera.fov=77+22*narrow;
+    const halfWidth=camera.aspect*Math.tan(camera.fov*PI/360);
+    const aft=clamp(1.88/halfWidth-1.48,.63,2.28);
+    const q=onCruiser(b,b.u,4.14+.19*narrow,b.v+aft);
+    camera.position.set(q.x,q.y,q.z);
+    camera.rotation.set(-follow.viewPitch-.052,follow.viewYaw,0,'YXZ');
+   }else{
+    camera.position.set(g.p.x,g.p.y+1.18,g.p.z);
+    camera.rotation.set(-follow.viewPitch,follow.viewYaw,0,'YXZ');camera.fov=77;
+   }
   }else{
    const far=transit||b.mode==='helm'&&this.linked;
    const walk=!far&&b.mode!=='helm';

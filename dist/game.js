@@ -431,19 +431,27 @@ function bindCockpit(surface){
  };
  const reset=()=>{
    if(valley)valley.leverInput=0;
+   if(action==='wheel'&&valley?.yacht)valley.yacht.grip=null;
    pointer=action=null;
  };
  surface.addEventListener('pointerdown',e=>{
    if(pointer!==null||e.button!==0)return;
-   const target=hit(e);
+   const wheel=free&&status==='playing'&&!inDialog()&&!document.pointerLockElement&&
+      valley?.yacht?.sailing&&valley.yacht.gripWheel(camera,surface.getBoundingClientRect(),e.clientX,e.clientY);
+   const target=wheel?'wheel':hit(e);
    if(!target)return;
    e.preventDefault();e.stopImmediatePropagation();
    pointer=e.pointerId;action=target;
    if(!document.pointerLockElement)surface.setPointerCapture(e.pointerId);
-   if(action!=='auto'&&action!=='nav')setLever(action);
+   if(!wheel&&action!=='auto'&&action!=='nav')setLever(action);
  },true);
  surface.addEventListener('pointermove',e=>{
-   if(pointer!==e.pointerId||!aiming()||action==='auto'||action==='nav')return;
+   if(pointer!==e.pointerId)return;
+   if(action==='wheel'){
+     if(valley?.yacht?.grip)valley.yacht.grip.x=e.clientX;
+     return;
+   }
+   if(!aiming()||action==='auto'||action==='nav')return;
    const target=hit(e);
    if(target==='up'||target==='down'||target==='hold')setLever(target);
  },true);

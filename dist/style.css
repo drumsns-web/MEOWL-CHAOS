@@ -1352,6 +1352,14 @@ body.cockpit.helmAim::after{content:'';position:fixed;left:50%;top:50%;transform
 #worldMap #seaSpot:not([hidden]){width:100%;min-height:40px;margin:6px 0;background:#68ebd3;color:#0a3745}
 body.roaming:has(#skyUI.yachting):has(#raidPanel.engaged) #prompt{visibility:hidden}
 .cruiserTrip{display:flex;gap:6px;margin:4px 0}
+body.roaming:has(#skyUI.yachting:not(.mooredHome)) #prompt{visibility:hidden}
+@media(max-width:600px) and (orientation:portrait){
+ body.roaming:has(#skyUI.yachting) #recenter:not(.locked){top:148px;min-width:0;max-width:25%;font-size:10px;padding:5px;min-height:34px}
+ #skyUI.yachting .skyStats{padding:7px}
+ #skyUI.yachting:not(.mooredHome) .skyButtons{top:186px}
+ #skyUI.yachting:not(.mooredHome) #villageButtons:has(#returnNest:not([hidden])){top:225px;width:126px;grid-template-columns:1fr 1fr}
+ #skyUI.yachting :is(#boatBtn,#boatTurn,#seaJet,#couple):not([hidden]){margin-top:4px;min-height:33px;font-size:11px}
+}
 #skyUI.mooredHome #cruise,body.gunnery:has(#skyUI.yachting) :is(.skyButtons,.skyAtlas,#villageButtons){display:none}
 @media(min-width:761px) and (max-width:1000px) and (min-height:530px){
  body.roaming:has(#skyUI.yachting) #raidPanel{top:12px}

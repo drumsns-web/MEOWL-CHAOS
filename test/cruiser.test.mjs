@@ -5,7 +5,7 @@ import {toggleSpeedLock} from '../dist/homestead.mjs';
 import {boatSeat,boatTick,board,startSeaJet,openSea} from '../dist/boat.mjs';
 import {Cruiser,carrierLanding,cruiserState,onCruiser,walkable} from '../dist/cruiser.mjs';
 import {defensePods,gunStops} from '../dist/skyguard.mjs';
-import {Group} from '../dist/vendor/three.module.min.js';
+import {Group,PerspectiveCamera,Vector3} from '../dist/vendor/three.module.min.js';
 
 const point=()=>cruiserState(-123035,46450,-1.2);
 const game=()=>({boatKey:'test',sfx:{play(){}},toast(){},follow:{center(){}},
@@ -159,4 +159,58 @@ test('hyper approach to an island brakes before hull contact even at low frame r
   assert.ok(!b.engine.hyper&&b.anchored&&!b.blocked&&openSea(b.x,b.z,17));
   assert.ok(b.trip>11000&&b.trip<12300);
  }
+});
+
+test('steering pivots in place, follows the helm in motion and keeps the lookout relative to the bow',()=>{
+ const g=game(),c=new Cruiser(g);
+ const b=c.b=g.p.boat=offshore().boat;
+ c.draw=()=>{};
+ b.anchored=true;
+ const initial=b.heading;
+ Object.assign(g.follow,{firstPerson:true,yaw:.32-b.heading});
+ c.update(.35,{turn:1});
+ assert.equal(b.speed,0);
+ assert.ok(b.heading>initial&&b.rudder>.9);
+ assert.ok(Math.abs(g.follow.yaw+b.heading-.32)<1e-9);
+ c.update(.6,{turn:-1,forward:1});
+ assert.ok(b.heading<initial&&b.rudder<-.9&&b.speed>0);
+ assert.ok(Math.abs(g.follow.yaw+b.heading-.32)<1e-9);
+ const held=b.heading;
+ c.update(1,{turn:0});
+ assert.equal(b.heading,held);
+ assert.equal(b.rudder,0);
+});
+test('the cruiser frames both displays and its wheel in portrait and landscape, and only the wheel takes steering input',()=>{
+ const g=game(),c=new Cruiser(g),b=c.b=g.p.boat=offshore().boat;
+ const camera=new PerspectiveCamera(),wheel=new Group();
+ c.rig={wheel,spray:{mesh:{}}};c.draw=()=>{};
+ Object.assign(g.follow,{firstPerson:true,viewPitch:0});
+ for(const aspect of [390/844,393/660,1,4/3,16/9]){
+  camera.aspect=aspect;
+  g.follow.viewYaw=g.follow.yaw=-b.heading;
+  c.view(camera,g.follow,{},null,null,.016);
+  const screen=(x,y,z)=>{
+   const q=onCruiser(b,x,y,z);
+   return new Vector3(q.x,q.y,q.z).project(camera);
+  };
+  for(const side of [-1,1]){
+   for(const [x,y,z] of [[1.77,3.76,-5.57],[1.77,3.18,-5.57],[.58,3.36,-5.19],[0,2.78,-5.19]]){
+    const v=screen(x*side,y,z);
+    assert.ok(Math.max(Math.abs(v.x),Math.abs(v.y))<1,aspect+' '+v.toArray());
+   }
+  }
+  const rect={top:12,left:30,width:aspect*660,height:660};
+  const q=onCruiser(b,0,3.36,-5.19);
+  wheel.position.set(q.x,q.y,q.z);
+  assert.equal(c.gripWheel(camera,rect,rect.left+rect.width/2,rect.top+170),false);
+  const v=screen(.46,3.36,-5.19);
+  assert.ok(c.gripWheel(camera,rect,rect.left+rect.width*(v.x+1)/2,rect.top+330*(1-v.y)));
+  const prev=b.heading;
+  c.update(.4,{});
+  assert.ok(b.heading>prev&&b.rudder>.9);
+  c.grip=null;c.update(1,{});
+  assert.equal(b.rudder,0);
+ }
+ c.mode('walk');
+ assert.equal(c.gripWheel(camera,{},0,0),false);
 });
