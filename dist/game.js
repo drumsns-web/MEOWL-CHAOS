@@ -893,7 +893,7 @@ window.addEventListener('keydown',e=>{
  if(free&&code==='Digit7')valley.guard.toggle();
  if(free&&code==='Digit8')valley.guard.station();
  if(free&&code==='Digit9')valley.guard.backAction();
- if(free&&code==='Digit6'&&valley.piloting)valley.switchHyper();
+ if(free&&code==='Digit6'&&(valley.piloting||valley.seaEngine))valley.switchHyper();
  if(free&&code==='KeyR')valley.river();
  if(free&&code==='KeyT')valley.skyTrip(jumpHeld);
  if(free&&!valley.scenic&&code==='KeyK'){clearInput();if(valley.piloting)valley.helm(false);valley.market.open()}

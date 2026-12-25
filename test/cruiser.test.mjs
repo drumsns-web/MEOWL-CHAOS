@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {boatSeat,boatTick,board} from '../dist/boat.mjs';
+import {jetAccel,soundSpeed,hyperAccel,hyperSpeed,ignitionDelay,stopHyper} from '../dist/propulsion.mjs';
+import {toggleSpeedLock} from '../dist/homestead.mjs';
+import {boatSeat,boatTick,board,startSeaJet,openSea} from '../dist/boat.mjs';
 import {Cruiser,carrierLanding,cruiserState,onCruiser,walkable} from '../dist/cruiser.mjs';
 import {defensePods,gunStops} from '../dist/skyguard.mjs';
 import {Group} from '../dist/vendor/three.module.min.js';
@@ -72,5 +74,89 @@ test('cruiser gunnery uses working barrels with outboard limits and a clear sigh
   const stop=gunStops('cruiser',i,Math.PI,0);
   assert.ok(stop.limited&&stop.yaw<Math.PI/2);
   assert.ok(gunStops('cruiser',i,0,.5).pitch<=.18);
+ }
+});
+
+// The former starting bearing runs into an island in roughly 300 metres.
+const offshore=()=>({time:0,boat:cruiserState(-123035,46450,-.15)});
+test('sea jet matches the airship throttle, Mach limits and forward speed lock',()=>{
+ const p=offshore(),b=p.boat,a=b.engine;
+ boatTick(p,1,{forward:1,fast:true});
+ assert.ok(Math.abs(b.speed-jetAccel)<1e-7);
+ boatTick(p,9,{forward:1,fast:true});
+ assert.equal(b.speed,3*soundSpeed);
+ assert.ok(toggleSpeedLock(a));
+ boatTick(p,1,{turn:1});
+ assert.equal(b.speed,3*soundSpeed);
+ assert.ok(b.heading>0);
+ assert.equal(b.v,-4.12);
+ assert.ok(toggleSpeedLock(a));
+ a.machLimit=1;
+ boatTick(p,4,{fast:true});
+ assert.equal(b.speed,soundSpeed);
+ assert.ok(toggleSpeedLock(a));
+ boatTick(p,3,{forward:-1});
+ assert.equal(a.speedLock,0);assert.ok(b.speed<0);
+});
+test('hyper only accelerates after ignition, covers real distance, and cancels on braking',()=>{
+ const p=offshore(),b=p.boat,a=b.engine;
+ assert.ok(startSeaJet(b));
+ assert.equal(startSeaJet(b),false);
+ boatTick(p,ignitionDelay-.01,{});
+ assert.equal(b.speed,0);assert.equal(b.trip,0);
+ boatTick(p,.51,{});
+ assert.ok(Math.abs(b.speed-hyperAccel*.5)<1e-6);
+ boatTick(p,3,{});
+ assert.equal(b.speed,hyperSpeed);
+ const before=b.trip;
+ boatTick(p,1,{});
+ assert.ok(Math.abs(b.trip-before-hyperSpeed)<1e-6);
+ assert.ok(!toggleSpeedLock(a));
+ stopHyper(a);
+ boatTick(p,2,{});
+ assert.equal(a.hyper,null);assert.equal(b.speed,0);
+ assert.ok(startSeaJet(b));
+ boatTick(p,1,{brake:true,fast:true});
+ assert.equal(a.spool,0);assert.equal(a.hyper,null);assert.equal(b.speed,0);
+});
+test('shoreline veto, seat changes and the upper berth all cut thrust',()=>{
+ const shore=point();
+ assert.ok(!startSeaJet(shore));
+ const p={time:0,boat:shore};
+ boatTick(p,4,{fast:true});
+ assert.ok(shore.trip<300&&openSea(shore.x,shore.z,17));
+ const g=game(),c=new Cruiser(g);
+ const b=c.b=g.p.boat=offshore().boat;
+ c.draw=()=>{};
+ assert.ok(startSeaJet(b));
+ c.update(8,{});
+ assert.equal(b.speed,hyperSpeed);
+ c.mode('walk');
+ assert.equal(b.speed,0);assert.equal(b.engine.hyper,null);
+ assert.equal(startSeaJet(b),false);
+ c.mode('helm');c.ship={};
+ assert.ok(!c.sailing);
+ c.update(.4,{fast:true,forward:1});
+ assert.equal(b.speed,0);
+ c.ship=null;
+ c.update(.4,{fast:true});
+ assert.ok(toggleSpeedLock(b.engine));
+ g.guard.seated=true;c.update(.1,{});
+ assert.equal(b.engine.speedLock,0);assert.equal(b.speed,0);
+});
+test('hyper approach to an island brakes before hull contact even at low frame rates',()=>{
+ for(const dt of [1/60,.22]){
+  const p=offshore(),b=p.boat;
+  b.x+=12000*Math.sin(b.heading);b.z-=12000*Math.cos(b.heading);b.heading+=Math.PI;
+  assert.ok(startSeaJet(b));
+  let peak=0;
+  for(let i=0;i<16/dt;i++){
+   boatTick(p,dt,{});
+   peak=Math.max(peak,b.speed);
+  }
+  assert.equal(peak,hyperSpeed);
+  assert.equal(b.speed,0);
+  assert.ok(!b.engine.hyper&&b.anchored&&!b.blocked&&openSea(b.x,b.z,17));
+  assert.ok(b.trip>11000&&b.trip<12300);
  }
 });

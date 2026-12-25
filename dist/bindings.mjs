@@ -4,13 +4,13 @@ export const controls={
  Digit2:'バリアを通り抜ける',
  Digit3:'雪山でスキー板を履く・外す',
  Digit4:'ボートの乗降・クルーザーの操縦席',
- Digit5:'ボートの反転・飛行船の加速上限の切り替え',
- Digit6:'飛行船の超高速巡航を切り替える',
+ Digit5:'ボートの反転・飛行船・クルーザーの加速上限の切り替え',
+ Digit6:'飛行船・クルーザーの超高速巡航を切り替える',
  Digit7:'海賊戦を開始・終了',Digit8:'銃座へ移動・次の席へ',Digit9:'銃座から戻る・海賊船に乗り込む／離れる',
  KeyW:'前へ', KeyS:'後ろへ', KeyA:'左へ', KeyD:'右へ',
  Space:'ジャンプ・羽ばたき', KeyC:'下降', ShiftLeft:'加速', KeyE:'つかむ・いたずら', KeyQ:'急降下',
  KeyV:'視点切替', KeyX:'視点を戻す', KeyM:'マウス固定', KeyL:'操縦と見回しの切替', KeyR:'川へ案内',
- KeyF:'自動前進・ボートの連続加速・飛行船の速度固定',KeyP:'一時停止',KeyH:'家へ・外へ・船室へ',KeyG:'魚を放す・飛行船の着陸・クルーザー連結',KeyN:'自分の巣・船室の窓・操縦中の天気',KeyB:'巣に戻る・上下リフト',
+ KeyF:'自動前進・ボートの連続加速・飛行船・クルーザーの速度固定',KeyP:'一時停止',KeyH:'家へ・外へ・船室へ',KeyG:'魚を放す・飛行船の着陸・クルーザー連結',KeyN:'自分の巣・船室の窓・操縦中の天気',KeyB:'巣に戻る・上下リフト',
  KeyT:'宇宙へ・地上へ',KeyJ:'地図・自動運転・配達',KeyK:'村の市場・おつかい',KeyY:'昼・夕暮れ・夜',KeyU:'ランタンの点灯・消灯',KeyI:'季節を進める',KeyO:'英会話のオン・オフ',KeyZ:'宙返り・船の操縦',Digit1:'飛行船の格納庫'
 };
 const actions=Object.keys(controls);
@@ -123,7 +123,7 @@ export function showControls(free){
  const home=document.getElementById('returnNest');
  if(boating)document.getElementById('tip').textContent=(sailing?'海の旅　':'川下り　')+keyName('ShiftLeft')+' 長押しで加速　'+keyName('KeyF')+' 連続加速の切り替え　'+keyName('KeyV')+' 視点';
  if(boating&&document.getElementById('skyUI').classList.contains('yachting'))document.getElementById('tip').textContent=
-   'クルーザー　'+keyName('ShiftLeft')+' 加速　'+keyName('KeyC')+' 停泊　'+keyName('KeyV')+' 視点';
+   'クルーザー　'+keyName('ShiftLeft')+' 加速　'+keyName('Digit5')+' 上限　'+keyName('KeyF')+' 速度固定　'+keyName('Digit6')+' 超高速　'+keyName('KeyC')+' 停泊　'+keyName('KeyV')+' 視点';
  if(skiing)document.getElementById('tip').textContent='雪羽の峰　赤と青の旗を目印に自由に滑ろう';
  document.getElementById('returnKey').textContent=keyName('KeyB');
  document.getElementById('skyKey').textContent=keyName('KeyT');

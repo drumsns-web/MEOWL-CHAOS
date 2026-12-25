@@ -282,32 +282,36 @@ function jets(root,g,craft,far){
  const color={balloon:teal,rotor:coral,owl:0xb85a32,crystal:0x219e97}[craft]||teal;
  const {x,y,z}=jetMount;
  return [-1,1].map(side=>{
-  const pivot=group(root),body=group(pivot);
-  pivot.position.set(side*x,y,z);
+  const unit=jetUnit(root,color,side,far);
+  unit.pivot.position.set(side*x,y,z);
   beam(g,navy,[8.85*side,y,z],[x*side,y,z],.64);
   beam(g,gold,[9.93*side,y,z],[10.24*side,y,z],.73);
-  const shaft=(c,r,d,w)=>cyl(body,c,0,0,w,r,d).rotation.x=Math.PI/2;
-  shaft(color,1.29,2.74,.24);
-  shape(body,nozzle,navy,0,0,-1.6,1,1,1,0,0,Math.PI/2);
-  shaft(gold,1.33,.16,-1.1);shaft(cream,1.34,.28,1.22);
-  shaft(gold,1.36,.26,1.62);shaft(navy,1.17,.16,1.79);
-  shaft(gold,1.01,.17,-2.04);shaft(0x14354b,.925,.13,-2.17);
-  shaft(0x45cddd,.694,.05,-2.25);
-  if(!far){
-   for(let i=0;i<10;i++){
-    const a=i*tau/10;
-    box(body,0x65abbb,.72*Math.cos(a),.72*Math.sin(a),1.89,.78,.135,.084,a+.34);
-   }
-   ball(body,gold,0,0,1.91,.41,.41,.44);
-   for(const [i,c] of [gold,navy,cream].entries())
-    ball(body,c,side*(1.22+i*.078),0,0,.164,.81-.2*i,.81-.2*i);
-   for(let i=0;i<3;i++)shaft(i===2?gold:navy,1.3,.087,.26+i*.19);
-  }
-  bake(body,true);
-  const flame=jetPlume(far),blaze=cruisePlume(far);
-  pivot.add(flame,blaze);
-  return {pivot,flame,blaze};
+  return unit;
  });
+}
+export function jetUnit(root,color,side,far=false){
+ const pivot=group(root),body=group(pivot);
+ const shaft=(c,r,d,w)=>cyl(body,c,0,0,w,r,d).rotation.x=Math.PI/2;
+ shaft(color,1.29,2.74,.24);
+ shape(body,nozzle,navy,0,0,-1.6,1,1,1,0,0,Math.PI/2);
+ shaft(gold,1.33,.16,-1.1);shaft(cream,1.34,.28,1.22);
+ shaft(gold,1.36,.26,1.62);shaft(navy,1.17,.16,1.79);
+ shaft(gold,1.01,.17,-2.04);shaft(0x14354b,.925,.13,-2.17);
+ shaft(0x45cddd,.694,.05,-2.25);
+ if(!far){
+  for(let i=0;i<10;i++){
+   const a=i*tau/10;
+   box(body,0x65abbb,.72*Math.cos(a),.72*Math.sin(a),1.89,.78,.135,.084,a+.34);
+  }
+  ball(body,gold,0,0,1.91,.41,.41,.44);
+  for(const [i,c] of [gold,navy,cream].entries())
+   ball(body,c,side*(1.22+i*.078),0,0,.164,.81-.2*i,.81-.2*i);
+  for(let i=0;i<3;i++)shaft(i===2?gold:navy,1.3,.087,.26+i*.19);
+ }
+ bake(body,true);
+ const flame=jetPlume(far),blaze=cruisePlume(far);
+ pivot.add(flame,blaze);
+ return {pivot,flame,blaze};
 }
 export function equipment(root,craft,far=false){
  const g=group(root),gear={};

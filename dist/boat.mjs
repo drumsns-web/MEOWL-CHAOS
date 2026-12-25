@@ -1,5 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {japan,land,beyondValley,HALF_X,HALF_Z,channel,slope,width,bank,clamp,mix,source,pier,WATER_Y,smooth,random} from './valley.mjs';
+import {soundSpeed,jetBrake,jetSpeed,hyperSpeed,hyperAccel,hyperBrake,jetAccel,ignite,stopHyper,hyperVelocity} from './propulsion.mjs';
+import {airframes} from './market.mjs';
 import {bridges} from './roads.mjs';
 import {bake,shape,group,box,ball,cyl,cone} from './village.mjs';
 
@@ -127,32 +129,92 @@ export function seaBoat(x,z,heading=0){
  if(!openSea(x,z))return null;
  return {...boatState(),sea:true,x,z,heading,course:heading,gap:Infinity,express:false};
 }
+// Look ahead once per tick for braking. The 3 m hull sweep below still
+// checks every step, even on turns, thin islands and very slow frames.
+function clearWater(b,distance){
+ const dx=Math.sin(b.heading),dz=-Math.cos(b.heading);
+ const steps=Math.ceil(distance/60);
+ for(let i=1;i<=steps;i++){
+  const d=distance*i/steps;
+  if(!openSea(b.x+dx*d,b.z+dz*d,17))return false;
+ }
+ return true;
+}
+export function startSeaJet(b){
+ const a=b.engine;
+ if(a.hyper||b.mode!=='helm'||!clearWater(b,600))return false;
+ ignite(a);b.speed=a.v;b.blocked=b.anchored=false;
+ return true;
+}
+export function resetSeaJet(b){
+ Object.assign(b.engine,{v:0,speedLock:0,sonic:0,spool:0,hyper:null});
+}
+function seaThrottle(b,dt,input,fast){
+ const a=b.engine;
+ if(input<0||b.anchored){
+  stopHyper(a);a.speedLock=0;
+ }
+ const v=Math.max(0,b.speed),brake=a.hyper?hyperBrake:jetBrake;
+ // Reserve the distance for this tick's acceleration as well as the
+ // subsequent stop, so a slow frame cannot postpone braking until landfall.
+ const next=a.hyper==='run'?Math.min(hyperSpeed,v+hyperAccel*dt):
+  fast&&!a.hyper?Math.max(v,Math.min(a.machLimit*soundSpeed,v+jetAccel*dt)):v;
+ const reserve=next*next/(2*brake)+next*dt+55;
+ if((v>35||a.hyper==='run')&&!clearWater(b,reserve)){
+  stopHyper(a);a.speedLock=0;b.anchored=true;
+ }
+ a.sonic=a.hyper||b.anchored||input<0?0:a.speedLock||(fast?soundSpeed*a.machLimit:0);
+ return b.anchored?0:input<0?8*input:a.sonic||airframes.balloon.speed*input;
+}
+function advanceSeaJet(a,target,dt){
+ if(a.hyper){
+  const warm=Math.min(dt,a.spool);
+  a.spool-=warm;
+  a.v=hyperVelocity(a.v,a.hyper==='run'?hyperSpeed:0,dt-warm);
+  if(a.hyper==='brake'&&!a.v)a.hyper=null;
+ }else if(a.sonic||a.v>airframes.balloon.boost){
+  a.v=jetSpeed(a.v,target,dt);
+ }else{
+  a.v=mix(a.v,target,1-Math.exp(-dt*(a.v>40?4.8:2.65)));
+  if(!target&&Math.abs(a.v)<.05)a.v=0;
+ }
+ return a.v;
+}
 function sail(p,b,dt,turn,input,fast){
  // Ferry boost requires an explicit second switch. Reduce rudder
  // sensitivity at speed, but always let the boat pivot to leave shore.
- const drive=b.anchored?0:input<0?8*input:fast?(b.express?1000:32):input*13;
  const count=Math.ceil(dt*45);
+ const drive=b.yacht?seaThrottle(b,Math.min(dt,.22),input,fast):
+  b.anchored?0:input<0?8*input:fast?(b.express?1000:32):input*13;
  for(let i=0;i<count;i++){
   const step=dt/count;
-  b.heading+=turn*step*((b.yacht?.69:1.67)/(1+Math.abs(b.speed)/96));
+  const rudder=b.yacht?.69/(1+Math.abs(b.speed)/1750):1.67/(1+Math.abs(b.speed)/96);
+  b.heading+=turn*step*rudder;
   b.course=b.heading;
-  const rate=b.anchored?6:Math.abs(drive)>32?1.25:2.5;
-  b.speed=mix(b.speed,drive,1-Math.exp(-step*rate));
-  if(!drive&&Math.abs(b.speed)<.05)b.speed=0;
+  const prior=b.speed;
+  if(b.yacht)b.speed=advanceSeaJet(b.engine,drive,step);
+  else{
+   const rate=b.anchored?6:Math.abs(drive)>32?1.25:2.5;
+   b.speed=mix(b.speed,drive,1-Math.exp(-step*rate));
+   if(!drive&&Math.abs(b.speed)<.05)b.speed=0;
+  }
   const dx=Math.sin(b.heading),dz=-Math.cos(b.heading);
-  const n=Math.ceil(Math.abs(b.speed)*step/3);
+  const travel=(b.yacht?(prior+b.speed)*.5:b.speed)*step;
+  const n=Math.ceil(Math.abs(travel)/3);
   for(let k=0;k<n;k++){
-   const ds=b.speed*step/n,x=b.x+dx*ds,z=b.z+dz*ds;
+   const ds=travel/n,x=b.x+dx*ds,z=b.z+dz*ds;
    if(!openSea(x,z,b.yacht?17:3.5)){
     b.edge=Math.abs(x)>HALF_X-4||Math.abs(z)>HALF_Z-4;
     b.blocked=b.anchored=true;b.speed=0;b.boost=false;
+    if(b.yacht)resetSeaJet(b);
     break;
    }
    b.x=x;b.z=z;b.trip+=Math.abs(ds);b.blocked=false;
   }
   if(b.blocked)break;
  }
- b.accelerating=fast&&!b.anchored&&drive>0;
+ const goal=b.engine?.hyper==='run'&&!b.engine.spool?hyperSpeed:b.engine?.sonic;
+ b.accelerating=b.yacht?!!goal&&b.speed<goal:fast&&!b.anchored&&drive>0;
  b.power=mix(b.power,Math.min(1,Math.abs(b.speed)/10),1-Math.exp(-6*dt));
  b.phase+=dt*(b.speed<0?-1:1)*(2+6*b.power);
  b.rock=.044*Math.sin(p.time*1.91)+.019*Math.cos(p.time*2.89)-turn*.082*b.power;
@@ -375,31 +437,33 @@ export function trail(rig,b,time){
  const course=b.course+(sign<0?Math.PI:0),s=Math.sin(course),c=Math.cos(course);
  mesh.rotation.y=b.heading-course;
  const facing=sign*Math.cos(b.spin),nose=2.1+.68*facing;
- const length=4.85+force*7.1;
+ const rush=b.yacht&&sign>0?smooth(speed/1300)*.52+smooth(speed/320)*.48:0;
+ const length=4.85+force*7.1+rush*95;
  // Keep a short distance-sampled centreline to bend the wash around turns.
  const last=path[0];
- if(!last||Math.hypot(last.x-b.x,last.z-b.z)>.32){
+ if(!last||Math.hypot(last.x-b.x,last.z-b.z)>.32+rush*6){
   path.unshift({x:b.x,z:b.z});
   if(path.length>52)path.pop();
  }
  let k=0,prior=0,bend=0;
  const {position:pos,uv}=mesh.geometry.attributes;
- const flow=time*3.8+b.trip*.17;
+ const flow=b.yacht?time*5.6:time*3.8+b.trip*.17;
  for(let j=0;j<=wakeSteps;j++){
   const t=j/wakeSteps,tail=Math.max(0,(t-1/3)*1.5);
   const d=4.2*Math.min(1,t*3)+length*tail-nose;
+  const alongScale=b.yacht?2.6:1;
   // Project old positions onto the current course, ignoring folds behind a sharp turn.
   let x=bend;
-  while(k<path.length&&d>prior){
+  while(k<path.length&&d*alongScale>prior){
    const dx=path[k].x-b.x,dz=path[k].z-b.z,along=-dx*s+dz*c;
    if(along<=prior){k++;continue}
    const lateral=-dx*c-dz*s;
-   if(along>d){x=mix(bend,lateral,(d-prior)/(along-prior));break}
+   if(along>d*alongScale){x=mix(bend,lateral,(d*alongScale-prior)/(along-prior));break}
    prior=along;x=bend=lateral;k++;
   }
-  x*=smooth(d/3);
+  x*=smooth(d/3)/(b.yacht?4:1);
   const z=-d+.085*Math.sin(30*t-time*5)*smooth(t*4);
-  const reach=.26+.79*smooth(t*5)+.44*Math.min(1,t*3)+tail*(1.55+.95*force);
+  const reach=.26+.79*smooth(t*5)+.44*Math.min(1,t*3)+tail*(1.55+.95*force+10*rush);
   for(let i=0;i<=wakeAcross;i++){
    const u=i*2/wakeAcross-1;
    const phase=t*39-flow+u*4;

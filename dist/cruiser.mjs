@@ -1,7 +1,10 @@
 import * as T from './vendor/three.module.min.js';
 import {bake,shape,group,box,ball,cyl} from './village.mjs';
-import {clamp,mix} from './valley.mjs';
-import {seaBoat,openSea,trail,wake,boatTick} from './boat.mjs';
+import {clamp,mix,smooth as fade,random} from './valley.mjs';
+import {seaBoat,openSea,resetSeaJet,trail,wake,boatTick} from './boat.mjs';
+import {display} from './cockpit.mjs';
+import {jetUnit} from './airframes.mjs';
+import {hyperSpeed,soundSpeed,ignitionDelay} from './propulsion.mjs';
 import {defensePods} from './skyguard.mjs';
 
 // Waterline is the origin, -Z is the bow. The upper deck centre is 4.5 m
@@ -23,7 +26,8 @@ function local(b,x,z){
 }
 export function cruiserState(x,z,h=0){
  if(!openSea(x,z,17))return null;
- const b={...seaBoat(x,z,h),y:0,yacht:true,mode:'helm',u:0,v:-4.12,face:0};
+ const b={...seaBoat(x,z,h),y:0,yacht:true,mode:'helm',u:0,v:-4.12,face:0,engine:{machLimit:3}};
+ resetSeaJet(b);
  b.seat=i=>{
   const [x,y,z,r]=[[2.6,.48,-.37,-PI/2],[2.6,.48,2.42,-PI/2],[-2.56,.54,8.85,0]][i]||[b.u,.64,b.v,0];
   return {...onCruiser(b,x,D+y,z),yaw:PI-b.heading-r};
@@ -245,6 +249,151 @@ function assembly(root){
  });
  return {frame,car,top,legs};
 }
+const jetFraming=speed=>.46*smooth(speed,12,270)+.28*smooth(speed,270,1020)+.26*smooth(speed,1020,hyperSpeed);
+// Two fans kicked up by the bow and two tall, diverging plumes behind
+// the nozzles. All spray uses one reusable mesh and a small two-cell atlas.
+function sprayMap(){
+ const n=96,rgba=new Uint8Array(n*n*8),rand=random(735);
+ const v=Float32Array.from({length:4096},rand);
+ function noise(x,y){
+  const i=Math.floor(x),j=Math.floor(y),k=i+64*j,a=fade(x-i),b=fade(y-j);
+  return mix(mix(v[k&4095],v[k+1&4095],a),mix(v[k+64&4095],v[k+65&4095],a),b);
+ }
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+  const x=i/n,y=j/n,d=Math.hypot(x-.5,y-.5)*2;
+  const cloud=.43*noise(5*x,5*y)+.28*noise(13*x,13*y)+.19*noise(29*x,29*y)+.1*rand();
+  const rim=fade((1-d)*4),foam=fade(.55+2.3*(cloud-.47)-d*.49);
+  const k=(j*2*n+i)*4;
+  rgba.set([104+151*foam,212+43*foam,255,Math.round(218*rim*foam)],k);
+  rgba.set([249,255,255,Math.round(255*fade((1-d)*3.2))],k+4*n);
+ }
+ const map=new T.DataTexture(rgba,2*n,n);
+ map.userData.softAlpha=true;map.colorSpace=T.SRGBColorSpace;
+ map.minFilter=map.magFilter=T.LinearFilter;map.needsUpdate=true;
+ return map;
+}
+function sprayRig(root){
+ const geo=new T.BufferGeometry(),seeds=[],uv=[],tri=[],rand=random(482);
+ for(let i=0;i<1376;i++){
+  const drop=i>=520,bow=i%5<2;
+  seeds.push({side:i&1?1:-1,drop,bow,phase:rand(),rate:.77+.44*rand(),
+   drift:rand(),lift:rand(),size:rand(),length:rand(),spritz:rand()});
+  const k=4*i,u=drop?.5:0;
+  uv.push(u,0,u+.5,0,u+.5,1,u,1);
+  tri.push(k,k+1,k+2,k,k+2,k+3);
+ }
+ const pos=new T.BufferAttribute(new Float32Array(seeds.length*12),3);
+ geo.setAttribute('position',pos.setUsage(T.DynamicDrawUsage));
+ geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(tri);
+ const mat=new T.MeshBasicMaterial({map:sprayMap(),transparent:true,depthWrite:false,side:T.DoubleSide});
+ mat.forceSinglePass=true;
+ const mesh=new T.Mesh(geo,mat);
+ mesh.frustumCulled=false;mesh.userData.glass=true;mesh.renderOrder=102;
+ mesh.visible=false;root.add(mesh);
+ return {mesh,seeds,pos};
+}
+function sprayView({mesh,seeds,pos},b,time,camera){
+ const speed=b.speed;
+ mesh.visible=speed>2;
+ if(!mesh.visible)return;
+ const surge=jetFraming(speed),rise=fade(speed/19);
+ mesh.material.opacity=rise*(.62+.31*surge);
+ // Project each droplet's local velocity onto the camera plane. Keep the
+ // streaks tangent to the path even when orbiting or looking back from the helm.
+ const e=camera.matrixWorld.elements,c=Math.cos(b.heading),s=Math.sin(b.heading);
+ const rx=e[0]*c+e[2]*s,ry=e[1],rz=e[2]*c-e[0]*s;
+ const ux=e[4]*c+e[6]*s,uy=e[5],uz=e[6]*c-e[4]*s;
+ for(let i=0;i<seeds.length;i++){
+  const {side,drop,bow,phase,rate,drift,lift,size,length,spritz}=seeds[i];
+  const t=(time*rate*(bow?1.42:.77)+phase)%1;
+  const fan=4*t*(1-t);
+  // A short, steep fan at the cutwater catches the light through both
+  // side windows. The longer sheets follow the flare of the hull aft.
+  const tip=bow&&spritz<.24;
+  const spread=tip?5+drift*8:bow?(3.1+7*surge)*(.53+drift):(3.6+20*surge)*(.22+drift);
+  const reach=tip?5+length*7:bow?(13+16*surge)*(.6+.7*length):(11+53*surge)*(.5+.72*length);
+  const height=tip?.38+5.35*surge:bow?.59+2.65*surge:1.1+22*surge*surge;
+  const peak=height*(.1+lift*lift*(drop?1.19:.99));
+  const x=side*((tip?1.52:bow?2.6+2.7*spritz:4.84)+t*spread);
+  const y=.12+rise*fan*peak;
+  const z=(tip?-14.56:bow?-12.8+6.25*spritz:14.77+spritz*1.9)+reach*t;
+  const r=(drop?.018+.071*size:.48+1.06*size)*(tip?.76:bow?1+.8*surge:1+surge*(.9+4.1*t))*
+   fade(t*11)*fade((1-t)*4);
+  const vx=side*spread,vy=rise*4*(1-2*t)*peak;
+  const h=rx*vx+ry*vy+rz*reach,w=ux*vx+uy*vy+uz*reach;
+  const inv=r/Math.max(.001,Math.sqrt(h*h+w*w)),a=h*inv,beta=w*inv;
+  const stretch=drop?1.45+surge*2.4*length:1.13+.48*surge;
+  const dx=(rx*a+ux*beta)*stretch,dy=(ry*a+uy*beta)*stretch,dz=(rz*a+uz*beta)*stretch;
+  const wx=ux*a-rx*beta,wy=uy*a-ry*beta,wz=uz*a-rz*beta;
+  pos.setXYZ(i*4,x-dx-wx,y-dy-wy,z-dz-wz);
+  pos.setXYZ(i*4+1,x+dx-wx,y+dy-wy,z+dz-wz);
+  pos.setXYZ(i*4+2,x+dx+wx,y+dy+wy,z+dz+wz);
+  pos.setXYZ(i*4+3,x-dx+wx,y-dy+wy,z-dz+wz);
+ }
+ pos.needsUpdate=true;
+}
+// The two screens share the airship's canvas upload path, including CPU mode.
+function enginePanel(root){
+ const meters=[-1,1].map(s=>{
+  const panel=display(root,1.12,.48,280,120,true);
+  panel.mesh.position.set(s*1.136,3.485,-5.602);
+  panel.mesh.rotation.set(-.2,-s*.12,0,'YXZ');
+  return panel;
+ });
+ let last='';
+ return b=>{
+  const a=b.engine,speed=Math.round(Math.abs(a.v)*3.6);
+  const mode=a.spool?'点火まで '+a.spool.toFixed(1)+' 秒':a.hyper==='brake'?'減速中':
+   a.hyper?'超高速巡航':a.speedLock?'速度固定':a.sonic?'加速上限 M'+a.machLimit:b.anchored?'停泊中':a.v<0?'後退':'通常航行';
+  const key=speed+mode;
+  if(key===last)return;
+  last=key;
+  const hot=a.hyper==='run',color=hot?'#ffd376':'#82f4e2';
+  const power=a.spool?1-a.spool/ignitionDelay:Math.abs(a.v)/(a.hyper?hyperSpeed:a.sonic||3*soundSpeed);
+  meters.forEach(({ink:c,update},i)=>{
+   c.fillStyle='#07263b';c.fillRect(0,0,280,120);
+   c.textAlign='center';c.fillStyle=color;c.font='bold 20px system-ui';
+   c.fillText(i?'双発ジェット':'対水速度   km/h',140,27);
+   c.font=i?'bold 30px system-ui':'bold 51px system-ui';c.fillStyle='#f2fdff';
+   c.fillText(i?mode:speed.toLocaleString('ja-JP'),140,i?74:83,238);
+   for(let j=0;j<18;j++){
+    c.fillStyle=j<Math.round(18*(i?power:speed/12000))?color:'#1a495d';
+    c.fillRect(16+14*j,96,10,10);
+   }
+   update();
+  });
+ };
+}
+function sternDrive(root){
+ const mounts=group(root);
+ const jets=[-1,1].map(side=>{
+  const unit=jetUnit(root,teal,-side);
+  unit.pivot.rotation.y=PI;
+  unit.pivot.position.set(side*4.92,1.45,12.94);
+  unit.pivot.scale.setScalar(.91);
+  box(mounts,navy,side*4.46,1.22,12.86,1.81,.64,2.25);
+  box(mounts,gold,side*4.46,1.53,12.86,1.83,.089,2.32);
+  return unit;
+ });
+ bake(mounts,true);
+ return jets;
+}
+function showJets(jets,b,time){
+ const a=b.engine,run=a.hyper==='run'&&!a.spool;
+ const speed=Math.max(0,b.speed);
+ const burn=run?1:a.spool?.12+.58*(1-a.spool/ignitionDelay):a.sonic?.35+.65*smooth(speed,0,soundSpeed):0;
+ const boost=run?.28+.72*speed/hyperSpeed:a.sonic&&speed>=soundSpeed?.16+.39*smooth(speed,soundSpeed,3*soundSpeed):0;
+ for(const [i,{flame,blaze}] of jets.entries()){
+  flame.visible=burn>0;blaze.visible=boost>0;
+  const pulse=1+.043*Math.sin(time*29+3*i)+.021*Math.sin(time*47);
+  if(burn)flame.scale.set(.5+.5*burn,.5+.5*burn,(.22+1.38*burn)*pulse);
+  if(boost){
+   const r=.64+.42*boost;
+   blaze.scale.set(r,r,(1+6.2*boost)*pulse);
+   blaze.rotation.z=(i?-1:1)*time*1.75;
+  }
+ }
+}
 function makeRig(scene,estate){
  const root=group(scene);deck(root);
  const lid=salon(root),parts=assembly(root);
@@ -260,7 +409,7 @@ function makeRig(scene,estate){
  const home={dock:{craft:'cruiser'},barrier,scene,ship,get flock(){return estate.flock||[]}};
  const wash=group(root);wash.rotation.y=PI;wash.scale.set(4,1,2.6);
  const foam=wake(wash);foam.renderOrder=101;
- return {root,home,shield,lid,foam,wash,track:[],...parts};
+ return {root,home,shield,lid,meters:enginePanel(root),jets:sternDrive(root),spray:sprayRig(root),foam,wash,track:[],...parts};
 }
 const zones=[
  [-3.79,3.79,-7.34,-6.6],[-3.83,-3.27,-7,6.42],[3.27,3.83,-7,6.42],
@@ -291,6 +440,7 @@ export function carrierLanding(world,site){
  return {...site,y:H-4+floor,carrier:true,seaBerth:floor===0};
 }
 function halt(b){
+ resetSeaJet(b);
  Object.assign(b,{speed:0,boost:false,anchored:true,blocked:false,accelerating:false,
    side:0,heave:0,rock:0,power:0});
 }
@@ -447,7 +597,7 @@ export class Cruiser{
   if(this.sailing){
    boatTick(p,dt,input);
    b.heave=b.rock=0;
-   if(!this.saved||Math.hypot(b.x-this.saved.x,b.z-this.saved.z)>80)this.save();
+   if(!this.saved||Math.hypot(b.x-this.saved.x,b.z-this.saved.z)>Math.max(80,Math.abs(b.speed)*.85))this.save();
   }else{
    p.time+=dt;
    if(g.guard.seated)halt(b);
@@ -498,6 +648,11 @@ export class Cruiser{
   r.frame.scale.y=this.docking?1-.6*smooth(this.docking,0,2.4):1;
   r.frame.position.y=D*(1-r.frame.scale.y);
   r.car.position.y=this.liftY??D;
+  if(!r.lastMeterTime||p.time-r.lastMeterTime>.09||b.speed===0){
+   r.meters(b);r.lastMeterTime=p.time;
+  }
+  showJets(r.jets,b,p.time);
+  if(!this.sailing)r.spray.mesh.visible=false;
   r.wash.position.set(0,.092,b.speed<0?-10:6.47);
   if(p.boat===b)trail(r,b,p.time);else r.foam.visible=false;
   const site=this.ship?.port||this.ship?.route||this.ship?.retract;
@@ -524,13 +679,33 @@ export class Cruiser{
   }else{
    const far=transit||b.mode==='helm'&&this.linked;
    const walk=!far&&b.mode!=='helm';
-   const range=(far?55:walk?(b.mode==='walk'?8.6:5.25):34)*Math.max(1,(walk?.68:1.02)/camera.aspect);
-   const yaw=follow.viewYaw+(follow.manual?0:far?1.1:walk?0:.52);
-   const tilt=clamp((walk?(b.mode==='walk'?1.02:.94):far?.22:.36)+(follow.manual?follow.pitch:0),walk?.81:-.21,1.5);
-   const q=onCruiser(b,walk?b.u:0,far?14:walk?3.04:2.64,walk?b.v:0);
+   // Pan out towards the beam as the stern throws water above the roof.
+   // Leave the manual orbit centred on the cabin.
+   const jet=walk||far?0:jetFraming(b.speed);
+   let distance=34+19*jet,angle=0,elevation=.36,aim=0,height=2.64;
+   if(walk){
+    distance=b.mode==='walk'?8.6:5.25;elevation=b.mode==='walk'?1.02:.94;
+    height=3.04;aim=b.v;
+   }else if(far){
+    distance=55;elevation=.22;height=14;angle=1.1;
+   }else if(!follow.manual){
+    height+=3.35*jet;
+    if(follow.mode===2){
+     distance=52+43*jet;angle=.22;elevation=1.16;aim=3+20*jet;
+    }else if(follow.mode===0){
+     distance=29+11*jet;angle=.76+.49*jet;elevation=.16;aim=4*jet;
+    }else{
+     angle=.52+.62*jet;elevation-=.154*jet;aim=14.35*jet;
+    }
+   }
+   const range=distance*Math.max(1,(walk?.68:1.02)/camera.aspect);
+   const yaw=follow.viewYaw+(follow.manual?0:angle);
+   const tilt=clamp(elevation+(follow.manual?follow.pitch:0),walk?.81:-.21,1.5);
+   const q=onCruiser(b,walk?b.u:0,height,aim);
    camera.position.set(q.x+Math.sin(yaw)*range*Math.cos(tilt),Math.max(b.y+.8,q.y+range*Math.sin(tilt)),q.z+Math.cos(yaw)*range*Math.cos(tilt));
-   camera.lookAt(q.x,q.y,q.z);camera.fov=camera.aspect<.85?68:54;
+   camera.lookAt(q.x,q.y,q.z);camera.fov=(camera.aspect<.85?68:54)+jet*6;
   }
   camera.updateProjectionMatrix();camera.updateMatrixWorld();follow.snap=false;
+  if(this.sailing)sprayView(this.rig.spray,b,g.p.time,camera);
  }
 }

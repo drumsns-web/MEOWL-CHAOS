@@ -126,7 +126,7 @@ function dial(parent,type){
 // side of the glass. Local -Z here points towards the bow.
 // Instruments shared by all four cockpits. Keep glass, lever and pushbutton
 // separate from the baked console so the switch state matches its hit surface.
-function display(parent,w,h,width,height,dynamic=false){
+export function display(parent,w,h,width,height,dynamic=false){
  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
  const ink=canvas.getContext('2d',{willReadFrequently:dynamic});
  const texture=dynamic?new T.DataTexture(new Uint8Array(width*height*4),width,height):new T.CanvasTexture(canvas);

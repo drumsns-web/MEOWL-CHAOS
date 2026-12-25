@@ -1,4 +1,5 @@
 import {installGuard,dressPassage,cutShipPassage,fitKeel,aisleWidth,aisleY,liftZ,armLengths,passageStep,passageRange,liftTravel,mounts as podMounts} from './skyguard.mjs';
+import {soundSpeed,jetAccel,jetBrake,jetSpeed,hyperSpeed,hyperAccel,hyperBrake,ignitionDelay,hyperActive,ignite,stopHyper,hyperVelocity} from './propulsion.mjs';
 import {airframes,validCraft} from './market.mjs';
 import {bridgeTop} from './roads.mjs';
 import {boatSeat,pierFloor,pier} from './boat.mjs';
@@ -1987,9 +1988,7 @@ function changeAltitude(y,delta){
 const navSpeed=105;
 // Shift controls forward speed in every sky. The 30 km hyper switch
 // still has its own ignition sequence and flight controller.
-export const soundSpeed=340;
-export const jetAccel=115;
-const jetBrake=185;
+export {soundSpeed,jetAccel,hyperSpeed,ignitionDelay,hyperActive,stopHyper};
 export const chartFlight=a=>!!(a.route&&!a.route.pickup&&!a.hyper&&
  (a.route.waypoint||Math.hypot(a.x-a.route.x,a.z-a.route.z)>180));
 // Capture the forward component only. Crosswinds and altitude changes
@@ -2000,9 +1999,6 @@ export function toggleSpeedLock(a){
     !(a.v>=1&&a.v<=soundSpeed*(a.machLimit===1?1:3)+.01))return false;
  a.speedLock=a.sonic=a.v;
  return true;
-}
-function jetSpeed(v,target,dt){
- return v+clamp(target-v,-jetBrake*dt,jetAccel*dt);
 }
 // Anticipate slopes instead of snapping up when the hull reaches a ridge.
 // Keep the pilot's requested altitude separate from temporary clearance.
@@ -2161,28 +2157,20 @@ function lowFlight(a,world,dt,steer,thrust){
 }
 // Level flight above the entire terrain. Unlike vertical travel in the
 // upper atmosphere, horizontal distance is always in unscaled metres.
-export const hyperAltitude=30000,hyperSpeed=12000/3.6;
-const hyperAccel=1250,hyperBrake=2000;
-export const hyperActive=a=>a.hyper==='run'||a.hyper==='align';
+export const hyperAltitude=30000;
 function ahead(a,yaw){
  const dx=-Math.sin(yaw),dz=Math.cos(yaw);
  const room=(p,v,h)=>Math.abs(v)<1e-9?Infinity:(h-24-Math.sign(v)*p)/Math.abs(v);
  return Math.min(room(a.x,dx,HALF_X),room(a.z,dz,HALF_Z));
 }
-export const ignitionDelay=4.8;
 export function startHyper(a){
  if(a.hyper||a.y<hyperAltitude||a.port||a.departing||a.hoverY!=null)return false;
  const room=a.route?Math.hypot(a.route.x-a.x,a.route.z-a.z):ahead(a,a.yaw);
  if(room<600)return false;
  // A reverse manoeuvre can end right against the edge.
- if(a.v<0)a.v=0;
  a.hold=false;a.auto=0;
- a.sonic=a.speedLock=0;a.hyper=a.route?'align':'run';
- a.spool=ignitionDelay;
+ ignite(a);
  return true;
-}
-export function stopHyper(a){
- if(hyperActive(a)){a.spool=0;a.hyper='brake'}
 }
 function advanceHyper(a,world,dt,steer){
  const route=a.route;
@@ -2226,8 +2214,7 @@ function advanceHyper(a,world,dt,steer){
  // Hand off to normal navigation at its cruise speed, without pausing
  // over the approach path. Manual cancellation still brakes to a hover.
  const run=a.hyper==='run',target=run?hyperSpeed:a.hyper==='approach'?Math.min(v,navSpeed):0;
- const limit=dt*(run?hyperAccel:hyperBrake);
- a.v=v+clamp(target-v,-limit,limit);
+ a.v=hyperVelocity(v,target,dt);
  const step=(v+a.v)*.5*dt;
  a.x-=Math.sin(a.yaw)*step;a.z+=Math.cos(a.yaw)*step;
  a.speed=Math.abs(step)/Math.max(.001,dt);
