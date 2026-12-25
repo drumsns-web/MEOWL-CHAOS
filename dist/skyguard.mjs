@@ -487,9 +487,9 @@ export function passageStep(p,dx,dz){
 // The neighbouring mounts overlap across the diagonals. Both barrels
 // (62 cm off-axis) stay on the outer side of the hull through the turn.
 const degree=Math.PI/180;
-export function gunStops(craft,slot,yaw,pitch){
+export function gunStops(craft,slot,yaw,pitch,coupled=false){
  // The owl's two moving tail fans flank a narrow aft channel.
- const limit=(slot===2&&craft==='owl'?33:78)*degree;
+ const limit=(craft==='cruiser'?72:slot===2&&craft==='owl'?33:78)*degree;
  const az=clamp(yaw,-limit,limit);
  let elevation=1.28;
  if(slot===2&&craft==='balloon')elevation=55*degree; // propeller and fins
@@ -505,7 +505,10 @@ export function gunStops(craft,slot,yaw,pitch){
    elevation=Math.atan2(3.20*Math.cos(az),2.1);
   }
  }
- const el=clamp(pitch,-elevation,1.15);
+ // Keep descending shots above the rail. The upper forward gun can
+ // also see the last metre of the cruiser bow when the decks are linked.
+ const depression=craft==='cruiser'?(slot===0?.13:.18):coupled&&slot===0?.94:1.15;
+ const el=clamp(pitch,-elevation,depression);
  return {yaw:az,pitch:el,limited:az!==yaw||el!==pitch};
 }
 
@@ -526,17 +529,9 @@ function flash(parent){
  return light;
 }
 // Hull, lift shaft and four galleries share the same space inside and out.
-export function installGuard(ship,craft='balloon'){
- const passage=ship.passage=gunPassage(craft);
- const lanes=ship.lanes=passage.lanes;
- for(const o of [passage,lanes,passage.base]){
-  o.position.set(0,aisleY,liftZ);o.rotation.y=Math.PI;ship.root.add(o);
- }
- passage.visible=false;
- ship.setHallGlass=inside=>lanes.traverse(o=>{if(o.userData.glass)o.material=inside?glazing:outerGlass});
- ship.setHallGlass(false);
- const pods=mounts.map(({x,y,z,yaw},i)=>{
-  const base=group(ship.root);base.position.set(x,y,z);base.rotation.y=yaw;
+export function defensePods(root,locations,showAccess){
+ return locations.map(({x,y,z,yaw},i)=>{
+  const base=group(root);base.position.set(x,y,z);base.rotation.y=yaw;
   const bracket=group(base);
   box(bracket,navy,0,-.93,-.72,1.51,.49,1.77);
   box(bracket,brass,0,-.91,-.76,1.55,.086,1.81);
@@ -563,9 +558,20 @@ export function installGuard(ship,craft='balloon'){
   return {base,ring,gun,glass,light:flash(gun),cool:0,
    occupied(value){
     for(const o of base.children)if(o!==ring)o.visible=!value;
-    casework.visible=glass.visible=lanes.children[i].visible=passage.hull.arches[i].visible=!value;
+    casework.visible=glass.visible=!value;showAccess?.(i,!value);
    }};
  });
+}
+export function installGuard(ship,craft='balloon'){
+ const passage=ship.passage=gunPassage(craft);
+ const lanes=ship.lanes=passage.lanes;
+ for(const o of [passage,lanes,passage.base]){
+  o.position.set(0,aisleY,liftZ);o.rotation.y=Math.PI;ship.root.add(o);
+ }
+ passage.visible=false;
+ ship.setHallGlass=inside=>lanes.traverse(o=>{if(o.userData.glass)o.material=inside?glazing:outerGlass});
+ ship.setHallGlass(false);
+ const pods=defensePods(ship.root,mounts,(i,visible)=>{lanes.children[i].visible=passage.hull.arches[i].visible=visible});
  // The flush cabin hatch closes only while the lift is parked upstairs.
  const collar=new T.Shape();
  collar.moveTo(-1.44,-1.44);collar.lineTo(1.44,-1.44);collar.lineTo(1.44,1.44);collar.lineTo(-1.44,1.44);collar.closePath();
@@ -965,7 +971,8 @@ export class SkyGuard{
   fire.onlostpointercapture=()=>{this.held=false};
  }
  hold(e){this.pointer=e.pointerId;this.held=true;this.tap=.12}
- get home(){return this.game.nest.estate}
+ get naval(){return !!this.game.yacht?.solo}
+ get home(){return this.naval?this.game.yacht.rig.home:this.game.nest.estate}
  get seated(){return this.slot>=0}
  get armed(){
   const g=this.game;
@@ -974,7 +981,7 @@ export class SkyGuard{
  }
  setup(){
   const ship=this.home.ship;
-  if(this.fleet)return;
+  if(this.fleet){if(this.fleet.parent!==ship.root)ship.root.add(this.fleet);return}
   // Local simulation keeps the formation stable at large map coordinates.
   this.fleet=group(ship.root);
   for(let i=0;i<3;i++)this.units.push(pirateShip(this.fleet,i));
@@ -1156,20 +1163,21 @@ export class SkyGuard{
   const g=this.game;
   if(g.room?.liftRide)return;
   if(g.piloting)g.helm(false);
-  if(!g.indoor?.ship)return g.toast('船室中央の青いリフトから銃座へ',2);
+  if(!this.naval&&!g.indoor?.ship)return g.toast('船室中央の青いリフトから銃座へ',2);
   if(g.viewing)g.windowView(false);
   if(!this.seated)this.previous={yaw:g.follow.yaw,pitch:g.follow.pitch};
   // Keep the actual rotating guns and muzzle flash visible through the canopy.
   if(this.seated)this.home.ship.pods[this.slot].occupied(false);
   this.slot=slot;
   this.home.ship.pods[slot].occupied(true);
-  if(g.room.lower)g.room.passage.visible=false;
+  if(!this.naval&&g.room.lower)g.room.passage.visible=false;
   g.follow.reset();g.follow.yaw=0;g.follow.pitch=-.19;g.follow.onFoot=true;
-  g.player.visible=false;g.room.shadow.visible=false;g.room.action=null;
+  g.player.visible=false;if(!this.naval){g.room.shadow.visible=false;g.room.action=null}
   this.held=false;
   this.syncCrew();
   if(!this.active)this.autoReset();
   document.body.classList.add('gunnery');
+  if(this.naval)showControls(true);
   g.toast(mounts[this.slot].name+'銃座　見回し・移動で照準',1.8);
  }
  exit(){
@@ -1178,10 +1186,11 @@ export class SkyGuard{
   this.home.ship.pods[this.slot].occupied(false);
   this.slot=-1;this.held=false;g.follow.reset();Object.assign(g.follow,this.previous);
   g.player.visible=true;g.follow.snap=true;
-  if(g.room.lower)g.room.passage.visible=true;
+  if(!this.naval&&g.room.lower)g.room.passage.visible=true;
   this.syncCrew();
   if(!this.active)this.autoReset();
   document.body.classList.remove('gunnery');
+  if(this.naval)showControls(true);
   g.lastUI=-1;
  }
  camera(camera,key,joy,dt){
@@ -1190,7 +1199,7 @@ export class SkyGuard{
   f.yaw-=dt*1.56*(axis('KeyD','KeyA')+axis('ArrowRight','ArrowLeft')+joy.x);
   f.pitch=clamp(f.pitch+dt*1.05*(axis('KeyS','KeyW')+axis('ArrowDown','ArrowUp')+joy.y),-1.28,1.15);
   const ship=this.home.ship;
-  const stops=gunStops(ship.craft||this.home.dock.craft,this.slot,f.viewYaw,f.pitch);
+  const stops=gunStops(ship.craft||this.home.dock.craft,this.slot,f.viewYaw,f.pitch,this.home.dock.coupled);
   // Consume excess mouse travel immediately so reversing direction responds at once.
   f.yaw=stops.yaw-(f.peekYaw||0);f.pitch=stops.pitch;
   pod.ring.rotation.y=stops.yaw;pod.gun.rotation.x=stops.pitch;
@@ -1468,18 +1477,18 @@ export class SkyGuard{
    o.warned=true;g.sfx.proximity();
   }
   const blocked=barrier.intercept(dock,q,g.p.time);
-  if(!blocked&&g.rescue?.intercept(from,q,missile)){
+  if(!blocked&&!this.naval&&g.rescue?.intercept(from,q,missile)){
    o.visible=false;this.pop(q,missile?2:.72);return;
   }
   if(!blocked&&(q.x/6)**2+((q.y-3.7)/5)**2+((q.z-5.3)/12)**2>1){
    if(o.aim&&q.distanceToSquared(goal)<.001){
     o.visible=false;
-    if(missile){this.pop(q,3.6);g.rescue?.blast(q,5.2)}
+    if(missile){this.pop(q,3.6);if(!this.naval)g.rescue?.blast(q,5.2)}
    }
    return;
   }
   o.visible=false;this.impact(q,missile,blocked);
-  if(missile&&!blocked)g.rescue?.blast(q,6);
+  if(missile&&!blocked&&!this.naval)g.rescue?.blast(q,6);
  }
  // Apply the impulse for rendering only. Navigation, walking, aim and
  // projectiles keep their original transforms, even during a 5-round burst.
@@ -1491,7 +1500,7 @@ export class SkyGuard{
    try{return draw()}finally{g.player.visible=show}
   }
   if(!k)return draw();
-  const aboard=g.indoor?.ship||g.nest.aboard||g.piloting;
+  const aboard=this.naval||g.indoor?.ship||g.nest.aboard||g.piloting;
   const outside=!g.indoor?.ship&&(!aboard||g.piloting&&!g.inCockpit);
   const root=this.home.ship.root,body=root.quaternion.clone(),eye=camera.quaternion.clone();
   const t=k.age,force=k.strength*Math.exp(-4*t);
@@ -1529,7 +1538,7 @@ export class SkyGuard{
   for(const u of this.units){
    const i=u.i,t=this.t;
    u.hit=Math.max(0,u.hit-dt);
-   if(u.hp>0)g.rescue?.boardInk(u,dt);
+   if(!this.naval&&u.hp>0)g.rescue?.boardInk(u,dt);
    if(u.captured){this.place(u,t);continue}
    if(u.hp>0){
     this.place(u,t);
@@ -1543,7 +1552,7 @@ export class SkyGuard{
      bird.cat.rotation.z=.1*Math.sin(3*t+phase);
      bird.wings.forEach((w,j)=>w.rotation.z=(j?1:-1)*Math.sin(t*8+i+phase)*.6);
     }
-    const mark=g.rescue?.mark(u);
+    const mark=this.naval?null:g.rescue?.mark(u);
     this.fireBurst(u,dt,mark||centre,!!mark);
     u.reload-=dt;
     const m=this.missiles[i];
@@ -1558,7 +1567,9 @@ export class SkyGuard{
   for(const m of this.missiles)if(m.visible)this.incoming(m,dt,centre,true);
   for(const s of this.tracers)if(s.visible)this.incoming(s,dt,centre,false);
   if(!this.hull){
-   this.end('船体損傷　緊急離脱');g.rescue?.emergency();
+   this.end('船体損傷　緊急離脱');
+   if(this.naval){this.exit();this.game.yacht.mode('helm');g.toast('緊急停泊　船体を修復しました',2)}
+   else g.rescue?.emergency();
    return;
   }
   this.castNet(dt);
@@ -1574,7 +1585,7 @@ export class SkyGuard{
    for(const u of this.units)if(u.hp>0&&this.board?.u!==u&&g.rescue?.prison!==u){
     const d=u.root.position.clone().sub(origin);d.y+=2-pod.gun.position.y;
     const angle=Math.atan2(d.x,d.z)-yaw;
-    const goal=gunStops(craft,i,Math.atan2(Math.sin(angle),Math.cos(angle)),-Math.atan2(d.y,Math.hypot(d.x,d.z)));
+    const goal=gunStops(craft,i,Math.atan2(Math.sin(angle),Math.cos(angle)),-Math.atan2(d.y,Math.hypot(d.x,d.z)),a.coupled);
     if(goal.limited)continue;
     const weight=manual?d.normalize().dot(sights):Math.cos(goal.yaw)*Math.cos(goal.pitch);
     if(weight>score){score=weight;target=u;aim=goal}
@@ -1582,7 +1593,7 @@ export class SkyGuard{
    // Traverse through the outboard arc, never take a shortcut across the hull.
    const turn=pod.ring.rotation.y;
    const next=manual?turn:turn+clamp((aim?.yaw??0)-turn,-dt*3,dt*3);
-   const stops=gunStops(craft,i,next,manual?pod.gun.rotation.x:aim?.pitch??0);
+   const stops=gunStops(craft,i,next,manual?pod.gun.rotation.x:aim?.pitch??0,a.coupled);
    pod.ring.rotation.y=stops.yaw;pod.gun.rotation.x=stops.pitch;
    const dir=v(0,0,1).applyEuler(pod.gun.rotation).applyEuler(pod.ring.rotation).applyEuler(pod.base.rotation);
    pod.cool-=dt;pod.light.visible=pod.cool>(manual?.05:.29);
@@ -1658,7 +1669,7 @@ export class SkyGuard{
   }
   g.prize?.offer();
   if(!a)return;
-  if(this.seated&&!g.indoor?.ship)this.exit();
+  if(this.seated&&!g.indoor?.ship&&!this.naval)this.exit();
   this.patrolTick(dt);
   if(this.board&&(g.indoor||g.piloting||g.p.skis||g.p.boat))this.leaveDeck();
   if(this.active&&(a.hyper||Math.hypot(a.x-g.p.x,a.y-g.p.y,a.z-g.p.z)>360||g.indoor&&!g.indoor.ship))
@@ -1687,8 +1698,8 @@ export class SkyGuard{
   };
   show('raidPanel',!this.active&&!g.piloting&&!g.indoor?.ship&&Math.hypot(g.p.x-a.x,g.p.y-a.y,g.p.z-a.z)>180);
   show('raidToggle',this.disabled,(this.active?'戦闘終了':'海賊戦')+' '+keyName('Digit7'));
-  show('gunDeck',!(g.indoor?.ship||g.piloting), (this.seated?'次の銃座':'銃座へ')+' '+keyName('Digit8'));
-  const back=this.seated?(g.room?.lower?'通路へ':'船室へ'):this.board?'飛び立つ':'乗り込む';
+  show('gunDeck',!(g.indoor?.ship||g.piloting||this.naval), (this.seated?'次の銃座':'銃座へ')+' '+keyName('Digit8'));
+  const back=this.seated?(this.naval?'船に戻る':g.room?.lower?'通路へ':'船室へ'):this.board?'飛び立つ':'乗り込む';
   show('gunBack',!this.seated&&!nearby&&!this.board,back+' '+keyName('Digit9'));
   const net=!!this.board;
   show('gunFire',!this.armed||!this.active||net&&(!this.board.landed||this.board.u.captured),(net?'網を投げる ':'連射 ')+keyName('KeyE'));

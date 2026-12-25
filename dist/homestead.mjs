@@ -1350,7 +1350,7 @@ function circleMeowl(f,p,world,dt,ship,enclosed,reset,flock){
 }
 function passenger(f,p,dt){
  const b=p.boat,i=f.i,seat=boatSeat(b,i),trip=b.excursion;
- const yaw=Math.PI-b.heading+(i===2?Math.PI:i===0?.21:-.21);
+ const yaw=seat.yaw??Math.PI-b.heading+(i===2?Math.PI:i===0?.21:-.21);
  const tilt=-.075+.021*Math.sin(p.time*(1.6+i*.3)+i);
  f.following=false;
  if(!trip||trip.i!==i)return {...seat,yaw,tilt,roll:b.rock,rest:true,seated:1};
@@ -2406,6 +2406,7 @@ export class Homestead{
    if(japan)saved??=japan.spawn;
    if(market.game?.scenic&&validCraft(saved?.craft))e.craft=saved.craft;
    this.dock=dock(world,d,saved,e.craft);const a=this.dock;
+   if(saved?.coupled&&!japan)market.game?.yacht?.restore(a,saved);
    this.saveShip();window.addEventListener('pagehide',()=>this.saveShip());
    this.ship=airship(this.scene,a.craft);
    this.fields=japan?null:ports.map(p=>landingField(this.scene,p));
@@ -2418,8 +2419,8 @@ export class Homestead{
    const original=a.y;
    a.craft=e.craft;
    fitShip(this.ship,e.craft);
-   if(a.port?.field&&!a.port.water)moor(a,fieldLanding(world,a.x,a.z,a.yaw,'現在地',e.craft));
-   if(a.route?.field)a.route=fieldLanding(world,a.route.x,a.route.z,a.route.yaw,a.route.name,e.craft);
+   if(a.port?.field&&!a.port.water&&!a.port.carrier)moor(a,fieldLanding(world,a.x,a.z,a.yaw,'現在地',e.craft));
+   if(a.route?.field&&!a.route.carrier)a.route=fieldLanding(world,a.route.x,a.route.z,a.route.yaw,a.route.name,e.craft);
    if(a.hoverY!=null){
     a.hoverY=hoverHeight(world,a.x,a.z,a.yaw,e.craft);
     a.y=Math.max(a.y,a.hoverY);
@@ -2434,7 +2435,7 @@ export class Homestead{
  }
  saveShip(){
   const a=this.dock;
-  if(a)try{localStorage.setItem(this.berth,JSON.stringify({craft:a.craft,x:a.x,y:a.y,z:a.z,yaw:a.yaw,lift:a.lift,port:a.port?.name,field:!!a.port?.field,water:!!a.port?.water,hold:a.hold,lowFlight:a.hoverY!=null}))}catch{}
+  if(a)try{localStorage.setItem(this.berth,JSON.stringify({craft:a.craft,x:a.x,y:a.y,z:a.z,yaw:a.yaw,lift:a.lift,port:a.port?.name,field:!!a.port?.field,water:!!a.port?.water,coupled:!!a.coupled,hold:a.hold,lowFlight:a.hoverY!=null}))}catch{}
  }
  sail(game,dt,wind,steer){
   const a=this.dock;
@@ -2449,6 +2450,7 @@ export class Homestead{
    setCourse(a,null);a.hold=!a.departing&&!a.port;
   }
   advanceShip(a,game.world,gale,dt,p.time,steer);
+  game.yacht?.carry(a,dt,game.world);
   if(p.guide?.meet&&!a.route?.pickup)delete p.guide.meet;
   this.barrier?.update(a,y,game);
   if(Math.hypot(a.x-p.x,a.z-p.z,a.y-p.y)<55)this.ship.breeze?.(p.time);
@@ -2482,6 +2484,11 @@ export class Homestead{
    this.saveShip();
   }
   updateGear(this.ship,a);
+  if(game.yacht?.linked){
+   // The lower hull carries the landing gear for both decks.
+   a.supports=null;
+   for(const leg of this.ship.gear)leg.g.visible=false;
+  }
   if(steer){
    if(!steer.escort)Object.assign(p,{x:a.x,y:a.y+.025,z:a.z,heading:Math.PI+a.yaw,groundSpeed:a.speed,departure:null});
   }else if(!game.indoor||game.indoor.ship){
@@ -2524,7 +2531,7 @@ export class Homestead{
   // Keep the walkable deck level nearby. Bank the hull in chase view
   // and out in the distance, and rock the onboard eye instead.
   const stabilizer=a.hoverY==null?1:T.MathUtils.smoothstep(a.y-a.hoverY,0,6);
-  const rock=a.supports||((riding||enclosed)&&!steer)?0:stabilizer*(steer?1:T.MathUtils.smoothstep(Math.hypot(p.x-a.x,p.y-a.y,p.z-a.z),17,42));
+  const rock=game.yacht?.linked||a.supports||((riding||enclosed)&&!steer)?0:stabilizer*(steer?1:T.MathUtils.smoothstep(Math.hypot(p.x-a.x,p.y-a.y,p.z-a.z),17,42));
   this.ship.root.position.set(a.x,a.y+rock*motion.bob,a.z);
   this.ship.root.rotation.set(-motion.pitch*rock,-a.yaw,-motion.bank*rock,'YXZ');
   if(this.ship.wings)shipSight(this.ship,p,game.light?.mode);
@@ -2647,8 +2654,8 @@ export class Homestead{
     root.position.x=p.x+gap*(len?dx/len:1);root.position.z=p.z+gap*(len?dz/len:0);
    }
    // Sweep the actual final position, including landing, bob and avoidance.
-   if(enclosed)containCompanion(A,root.position);
-   if(A){
+   if(enclosed&&!p.boat?.yacht)containCompanion(A,root.position);
+   if(A&&!p.boat?.yacht){
     if(keepOutsideShip(A,root.position,from)){
      // A slide along two faces can cut across a corner when drawn as
      // one frame of motion. Shorten that chord at its first contact.

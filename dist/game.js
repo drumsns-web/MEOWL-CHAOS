@@ -881,7 +881,7 @@ window.addEventListener('keydown',e=>{
    else perform(code);
  }
  if(free&&code==='KeyH')valley.house();
- if(free&&code==='KeyG')valley.piloting?valley.landHere():valley.release();
+ if(free&&code==='KeyG')valley.piloting?valley.landHere():valley.p.boat?.yacht?valley.yacht.link():valley.release();
  if(free&&code==='KeyN'){clearInput();valley.openNest()}
  if(free&&code==='Digit1'){clearInput();valley.openFleet()}
  if(free&&!valley.scenic&&code==='KeyO'){clearInput();valley.setEnglish(!valley.learning)}

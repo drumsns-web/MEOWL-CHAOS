@@ -10,6 +10,7 @@ import {meetingSpot} from './locals.mjs';
 import {Nest} from './nest.mjs';
 import {protectedByShip} from './barrier.mjs';
 import {SkiRig,onSnow,putOnSkis,takeOffSkis,skiTick,approachingGrass} from './ski.mjs';
+import {Cruiser,carrierLanding,cruiserState,onCruiser} from './cruiser.mjs';
 import {BoatRig,boatState,openSea,seaBoat,board,boatSeat,turnBoat,canLaunch,disembark,boatTick,pier,pierFloor,pierBlocked,stops,remaining} from './boat.mjs';
 import {SkyGuard} from './skyguard.mjs';
 import {GroundPatrol} from './patrol.mjs';
@@ -395,7 +396,7 @@ function mapBase(c,p,map,nest,local,target,view,pilot=null,incident=null){
     c.fillStyle='#e4583c';c.beginPath();c.moveTo(-5,0);c.lineTo(0,-5);c.lineTo(5,0);c.fill();c.restore();
   }
   if(!japan||!pilot)nest.marker(c,pos,local);
-  if(!japan&&extent<89000)for(const [q,label] of [[pier,'桟橋'],[nest.moored,'ボート']]){
+  if(!japan&&extent<89000)for(const [q,label] of [[pier,'桟橋'],[nest.moored,'ボート'],[nest.yacht,'クルーザー']]){
     if(!q||q.finished)continue;
     const [x,y]=pos(q);
     c.save();c.fillStyle='#fff3c5';c.strokeStyle='#113954';c.lineWidth=4;
@@ -588,6 +589,13 @@ function japanDestinations(game,selected,route,nearby){
  return results;
 }
 function embarkHere(game,spot){
+  const summon=$('yachtSpot');
+  summon.hidden=game.yacht.linked||!openSea(spot.x,spot.z,17);
+  summon.onclick=()=>{
+    if(game.yacht.linked)return;
+    const yacht=cruiserState(spot.x,spot.z);
+    if(yacht){$('worldMap').close();game.toggleBoat(yacht)}
+  };
   const btn=$('seaSpot');
   btn.hidden=!openSea(spot.x,spot.z);
   btn.onclick=()=>{
@@ -1048,6 +1056,14 @@ export class Roam{
         if(b){b.trip=Number.isFinite(q.trip)?Math.max(0,q.trip):0;this.nest.moored=b}
       }else if(Number.isFinite(q?.x)&&Number.isFinite(q.offset)&&!q.sea)this.nest.moored=boatState(q.x,q.offset,q.upstream===true);
     }catch{}
+    this.yacht=new Cruiser(this);
+    this.nest.yacht=this.yacht.b;
+    $('yachtHome').onclick=()=>{
+      const yacht=this.yacht.b||cruiserState(-123035,46450,-1.2);
+      if(yacht){$('worldMap').close();this.toggleBoat(yacht)}
+    };
+    $('couple').onclick=()=>this.yacht.link();
+    $('seaLift').onclick=()=>this.yacht.lift();
     const deck=(x,z)=>this.nest.floor(x,z,this.p);
     const pierAt=(x,z)=>this.pierAt(x,z);
     const surface=(x,z,...skip)=>deck(x,z)??Math.max(pierAt(x,z),this.world.above(x,z,...skip),this.village.peopleTop(x,z),flowerTop(x,z));
@@ -1091,7 +1107,7 @@ export class Roam{
     $('boatSpot').onclick=()=>{
       const opt=$('riverStart').value;
       $('worldMap').close();
-      this.toggleBoat(opt==='resume'?this.p.boat||this.nest.moored:opt==='sea'?seaBoat(-123035,46450,-1.2):boatState(Number(opt)));
+      this.toggleBoat(opt==='resume'?this.p.boat?.yacht?this.nest.moored:this.p.boat||this.nest.moored:opt==='sea'?seaBoat(-123035,46450,-1.2):boatState(Number(opt)));
     };
     this.sfx=sfx;sfx.jet??=new JetAudio(sfx);this.sound=new AirSound(sfx);this.toast=toast;
     this.english=scenic?null:new English(this,homes);this.trail=feathers(this.scene);this.loopMist=loopMist(this.scene);
@@ -1231,7 +1247,10 @@ export class Roam{
   }
   openMap(){
     if(this.indoor||this.dip)return;
-    const select=$('riverStart'),saved=this.p.boat||this.nest.moored;
+    if(this.yacht.busy)return;
+    $('yachtHome').hidden=!!japan;
+    set('yachtHome',this.yacht.b?'クルーザーに戻る':'クルーザーで暮らす');
+    const select=$('riverStart'),saved=this.p.boat?.yacht?this.nest.moored:this.p.boat||this.nest.moored;
     select.replaceChildren();
     if(saved&&!saved.finished)select.add(new Option(saved.sea?'続きから　海の旅':'続きから　あと '+range(remaining(saved.x)),'resume'));
     for(const [name,x] of stops)select.add(new Option(name+'から　'+range(remaining(x)),String(x)));
@@ -1333,6 +1352,7 @@ export class Roam{
     }
     if(this.p.boat){
       const b=this.p.boat;
+      if(b.yacht&&!this.yacht.sailing)return;
       if(!b.finished){
         b.boost=!b.boost;b.anchored=false;this.lastUI=-1;
         const again=matchMedia('(pointer:coarse)').matches?'もう一度タップで解除':keyName('KeyF')+' をもう一度押すと解除';
@@ -1354,13 +1374,17 @@ export class Roam{
   landShip(port){
     const a=this.nest.estate.dock;
     if(!this.piloting&&!(this.nest.aboard&&this.p.grounded))return;
+    if(this.yacht?.linked&&port&&!port.waypoint){
+      const site=port.field?port:fieldLanding(this.world,port.x,port.z,port.yaw??a.yaw,port.name,a.craft);
+      port=carrierLanding(this.world,site);
+    }
     if(!setCourse(a,port))return;
     this.sfx.flightPA(port);
     // A held key or thumb on the stick when selecting the destination
     // must not instantly override that command. Re-arm on release.
     this.awaitNeutral=!!port;
     this.lastUI=-1;$('arrival').hidden=true;
-    this.toast(port?.field?'着陸します　地面に合わせて脚を伸ばします':port?port.name+(port.waypoint?'の上空へ自動運転':'へ　着陸まで自動操縦'):'自動運転を中止しました',2.3);
+    this.toast(port?.seaBerth?'連結したまま着水します':port?.field?'着陸します　地面に合わせて脚を伸ばします':port?port.name+(port.waypoint?'の上空へ自動運転':'へ　着陸まで自動操縦'):'自動運転を中止しました',2.3);
   }
   arrived(title,detail,spoken=false){
     const el=$('arrival');
@@ -1377,7 +1401,7 @@ export class Roam{
       return;
     }
     if(a.port===spot){
-      this.arrived(spot.field?'着陸しました':spot.name+'に到着',spot.field?'４本の脚で船を水平に支えています':'飛行船が着陸しました',this.sfx.arrivalPA(spot));
+      this.arrived(spot.seaBerth?'着水しました':spot.field?'着陸しました':spot.name+'に到着',spot.seaBerth?'下のクルーザーで連結を解除できます':spot.field?'４本の脚で船を水平に支えています':'飛行船が着陸しました',this.sfx.arrivalPA(spot));
     }else if(a.hold){
       this.arrived(spot.name+'の上空に到着',this.piloting?'空中で停留中　操縦すると出発します':'飛行船が空中で停留しています',this.sfx.arrivalPA(spot));
     }
@@ -1435,21 +1459,23 @@ export class Roam{
       const dx=x-b.x,dz=z-b.z,s=Math.sin(b.heading),c=Math.cos(b.heading);
       if(Math.abs(dx*c+dz*s)<1.01&&Math.abs(dx*s-dz*c-.63)<1.97)return WATER_Y+.45;
     }
-    return pierFloor(x,z);
+    return Math.max(pierFloor(x,z),this.yacht.floor(x,z));
   }
   byBoat(){
     if(japan)return false;
     const p=this.p,b=this.nest.moored;
     return !this.indoor&&!this.piloting&&!this.nest.aboard&&!this.dip&&!p.skis&&!p.perch&&
-      (canLaunch(p)||p.y<5&&openSea(p.x,p.z)||b&&!b.finished&&p.y<5&&distance(p,b)<6);
+      (this.yacht.nearby||canLaunch(p)||p.y<5&&openSea(p.x,p.z)||b&&!b.finished&&p.y<5&&distance(p,b)<6);
   }
   saveBoat(b){
+    if(b.yacht){this.yacht.save();return}
     this.savedBoatX=b.x;this.savedBoatZ=b.z;
     const data=b.sea?{sea:true,x:b.x,z:b.z,heading:b.heading,trip:b.trip}:{x:b.x,offset:b.offset,upstream:b.upstream};
     try{localStorage.setItem(this.boatKey,JSON.stringify(data))}catch{}
   }
   turnBoat(){
     const b=this.p.boat;
+    if(b?.yacht&&!this.yacht.sailing)return;
     if(!b)return;
     if(b.sea){
       b.express=!b.express;this.lastUI=-1;
@@ -1460,9 +1486,32 @@ export class Roam{
     this.saveBoat(b);this.lastUI=-1;
     this.toast(b.upstream?'船首を上流へ　バックで流れに乗れるよ':'船首を下流へ　前に漕いで加速しよう',2);
   }
+  stopForDock(a){
+    stopHyper(a);setCourse(a,null);
+  }
+  landOnUpper(a){
+    this.endBoat();this.ontoDeck(a);
+    this.p.heading=Math.PI+a.yaw;
+    this.p.touchDown(a.y+.025,false);
+    this.nest.aboard=this.nest.safe=true;
+    this.follow.center();this.follow.snap=true;
+    this.toast('飛行船のデッキ　'+keyName('KeyZ')+' で操縦席へ',2.6);
+  }
   endBoat(fly=false){
     const p=this.p,b=p.boat;
     if(!b)return;
+    if(b.yacht){
+      this.guard.exit();if(this.yacht.solo)this.guard.end();
+      this.yacht.ride=null;this.yacht.mode('helm');this.yacht.save();
+      p.boat=null;p.jump.reset();p.groundSpeed=p.speed=p.turn=p.rise=0;
+      Object.assign(p,onCruiser(b,0,2.26,8.52));
+      p.touchDown(p.y,false);
+      if(fly){p.floating=p.grounded=false;p.y+=.54;p.jump.flying=true;p.rise=5.6}
+      this.follow.center();this.follow.snap=true;this.yacht.draw();
+      $('skyUI').classList.remove('boating','sailing','yachting');this.skiControls(false);
+      $('couple').hidden=$('seaLift').hidden=true;
+      return;
+    }
     disembark(p,fly);
     if(b.finished){
       $('arrival').hidden=true;
@@ -1476,6 +1525,8 @@ export class Roam{
   toggleBoat(start=null){
     if(japan)return;
     const p=this.p,b=p.boat;
+    if(!start&&b?.yacht){this.yacht.toggle();return}
+    if(!start&&!b&&this.yacht.nearby)start=this.yacht.b;
     if(!start&&b){
       if(b.gap<7){this.toast('橋の下を抜けてから降りよう',1.8);return}
       this.endBoat();this.sfx.play(b.finished?'pop':'splash',.34,1);
@@ -1487,17 +1538,23 @@ export class Roam{
     }
     if(this.piloting)this.helm(false);
     if(this.indoor)this.leave();
+    if(b)this.endBoat();
+    if(start?.yacht&&!this.yacht.linked)this.guard.end();
     this.endSkiing();this.nest.aboard=this.nest.safe=false;
     const old=this.nest.moored;
     const boat=start||(old&&!old.finished&&distance(p,old)<6?old:seaBoat(p.x,p.z,p.heading)||boatState(p.x,p.z-channel(p.x)));
-    this.nest.moored=null;
-    board(p,boat);this.saveBoat(boat);this.boatRig.update(p);
+    if(!boat.yacht)this.nest.moored=null;
+    board(p,boat);
+    if(boat.yacht)this.yacht.board(boat);else this.saveBoat(boat);
+    this.boatRig.update(p,this.nest.moored);
     this.follow.center();this.follow.snap=true;this.follow.stick.reset();
     this.flight=this.hover=this.avoid=this.showHome=this.rest=this.divePose=this.wet=this.branchLook=0;
     this.lastUI=-1;this.target=this.interaction=null;$('arrival').hidden=true;
+    $('skyUI').classList.toggle('yachting',!!boat.yacht);
     $('skyUI').classList.add('boating');$('skyUI').classList.toggle('sailing',!!boat.sea);
     const down=$('down');down.querySelector('small').textContent='停泊';down.ariaLabel='停泊';
     showControls(true);
+    if(boat.yacht){this.toast('海の家　'+keyName('Digit4')+' で船内へ　'+keyName('KeyG')+' で上下連結',3);return}
     this.toast(matchMedia('(pointer:coarse)').matches?'「加速」は長押し　「連続加速」はタップで切り替え　下に引くとバック':
       keyName('ShiftLeft')+' を押している間だけ加速　'+keyName('KeyF')+' で連続加速を切り替え',4);
   }
@@ -1564,6 +1621,7 @@ export class Roam{
     return !protectedByShip(dock,this.p)||protectedByShip(dock,q);
   }
   toggleReturn(){
+    if(this.yacht?.onUpper||this.p.boat?.yacht&&this.yacht.linked){this.yacht.lift();return}
     if(this.piloting){this.helm(false);return}
     if(this.p.guide?.nest){
       const meeting=this.p.guide.meet;
@@ -1717,6 +1775,7 @@ export class Roam{
   }
   helm(active){
     const a=this.nest.estate.dock,p=this.p;
+    if(this.p.boat?.yacht)return;
     if(!a||!!this.piloting===active||active&&!(this.indoor?.ship||this.nest.aboard))return;
     if(this.indoor?.ship){
       if(this.viewing)this.windowView(false);
@@ -1812,9 +1871,9 @@ export class Roam{
       const near=site?1-T.MathUtils.smoothstep(Math.hypot(distance(a,site),a.y-site.y),16,105):0;
       this.berthView=mix(this.berthView||0,near,1-Math.exp(-dt*2.8));
       const framing=this.berthView,azimuth=follow.viewYaw-.89*framing;
-      const center=a.craft==='owl'?3.9:a.craft==='rotor'?1.25:a.craft==='crystal'?-.35:7;
+      const center=this.yacht.linked?-1:a.craft==='owl'?3.9:a.craft==='rotor'?1.25:a.craft==='crystal'?-.35:7;
       const wide=a.craft==='balloon'||a.craft==='owl';
-      const r=Math.max(camera.aspect<.85?54:a.craft==='balloon'?43:wide?38:32,(wide?35:29)/Math.max(.32,camera.aspect))+framing*11,h=clamp(.38+follow.pitch+.08*framing,-.54,1.34);
+      const r=Math.max(this.yacht.linked?53:0,camera.aspect<.85?54:a.craft==='balloon'?43:wide?38:32,(wide?35:29)/Math.max(.32,camera.aspect))+framing*11,h=clamp(.38+follow.pitch+.08*framing,-.54,1.34);
       const x=p.x-4.5*Math.sin(a.yaw),z=p.z+4.5*Math.cos(a.yaw);
       this.jetFov=mix(this.jetFov||0,clamp((a.speed-44)/145,0,1)*6,1-Math.exp(-dt*2.5));
       camera.fov=(camera.aspect<.85?69:56)+this.jetFov;camera.near=.25;camera.far=2200;
@@ -2024,6 +2083,7 @@ export class Roam{
     const wasYaw=a?.yaw;
     this.sfx.jet?.sync(a);
     estate.sail(this,dt,season,steer);
+    if(!this.p.boat?.yacht)this.yacht?.draw();
     if(estate.ship&&a){
       this.bridge??=new Cockpit(estate.ship);
       const turn=clamp(Math.atan2(Math.sin(a.yaw-wasYaw),Math.cos(a.yaw-wasYaw))/Math.max(.001,dt),-1,1);
@@ -2113,6 +2173,7 @@ export class Roam{
     if(this.prize?.active)return;
     if(this.prize?.ready){this.prize.start(false);return}
     if(this.guard?.armed){this.guard.tap=.12;return}
+    if(this.p.boat?.yacht){this.yacht.use();return}
     if(this.patrol?.capture())return;
     if(this.p.boat){
       const b=this.p.boat;
@@ -2196,6 +2257,12 @@ export class Roam{
     const p=this.p,w=seasons[this.season];
     const eye=this.eye,ship=this.nest.estate.dock;
     this.renderArrival(ship);
+    const lower=p.boat?.yacht&&!this.guard.seated;
+    $('skyUI').classList.toggle('mooredHome',!!lower&&!this.yacht.sailing);
+    $('couple').hidden=!lower||!!this.yacht.ride;
+    set('couple',(this.yacht.docking?'連結中…':this.yacht.linked?'連結解除':'上下連結')+' '+keyName('KeyG'));
+    $('seaLift').hidden=!(this.yacht.ready&&(lower||this.yacht.onUpper))||!!this.yacht.ride;
+    set('seaLift',(lower?'↑ 飛行船へ':'↓ クルーザーへ')+' '+keyName('KeyB'));
     const call=this.patrol.report();
     $('patrolRadio').hidden=!call||this.indoor||this.piloting;
     if(call){
@@ -2220,10 +2287,10 @@ export class Roam{
     const ward=$('wingWard'),inside=protectedByShip(ship,p);
     const ski=p.skis,here=ski?'':this.skiLocation();
     const boat=p.boat;
-    $('boatBtn').hidden=!boat&&!this.byBoat();
-    set('boatText',boat?(boat.finished?'桟橋に降りる':'ボートを降りる'):'ボートに乗る');
+    $('boatBtn').hidden=(!boat&&!this.byBoat())||!!(boat?.yacht&&this.yacht.busy);
+    set('boatText',boat?.yacht?(boat.mode==='helm'?'席を立つ':'操縦席へ'):this.yacht.nearby?'クルーザーに乗る':boat?(boat.finished?'桟橋に降りる':'ボートを降りる'):'ボートに乗る');
     set('boatKey',keyName('Digit4'));
-    $('boatTurn').hidden=!boat;
+    $('boatTurn').hidden=!boat||boat.yacht&&!this.yacht.sailing;
     if(boat){
       set('boatTurnKey',keyName('Digit5'));
       set('boatTurnText',boat.sea?(boat.express?'高速航行 ON':'高速航行 OFF'):boat.upstream?'下流を向く':'上流を向く');
@@ -2254,7 +2321,7 @@ export class Roam{
     const vessel=this.piloting&&this.nest.estate.dock;
     const ride=vessel||(this.nest.aboard&&p.grounded&&this.nest.estate.dock);
     const speed=ride?(ride.sonic||ride.groundSpeed>220?ride.groundSpeed:Math.hypot(ride.groundSpeed||0,ride.verticalSpeed||0)):Math.hypot(p.groundSpeed,p.verticalSpeed);
-    set('skyHeight',boat?'0':p.y<999.5?String(Math.round(p.y)):(p.y/1000).toFixed(p.y<99950?1:0));
+    set('skyHeight',boat&&!boat.yacht?'0':p.y<999.5?String(Math.round(p.y)):(p.y/1000).toFixed(p.y<99950?1:0));
     set('heightUnit',p.y<999.5?'m':'km');
     const hyper=!!vessel?.hyper;
     const wideSpeed=hyper||!!(ride||boat?.sea)&&speed>=220;
@@ -2299,7 +2366,7 @@ export class Roam{
     set('toHome',this.indoor?.ship?'デッキへ':this.indoor?'外へ':p.guide?.home?'案内中 ×':'家へ');
     set('nestGo',this.scenic?'天気':this.nest.data?'自分の巣':'巣を作る');
     const back=$('returnNest'),returning=!!p.guide?.nest;
-    back.hidden=!this.nest.data;
+    back.hidden=!this.nest.data||this.yacht.onUpper||!!(boat?.yacht&&this.yacht.linked);
     back.disabled=this.atNest();
     back.setAttribute('aria-pressed',String(returning));
     set('returnLabel',returning?(p.guide.meet?'合流中止':'帰還中止'):this.market.estate.sky?(range3D>=pickupRange?'迎えを呼ぶ':'飛行船へ'):'巣に戻る');
@@ -2362,10 +2429,15 @@ export class Roam{
       caption=boat.finished?'降りる':boat.anchored?'再開':'停泊';
       label=boat.anchored&&!boat.finished?(boat.sea?'停泊を解除':'川下りを再開'):'';
     }
-    $('cruise').disabled=!!boat?.finished;
+    if(boat?.yacht){
+      const use=this.yacht.action();
+      caption=use||'調べる';label=use;
+      set('skyPlace',this.yacht.ride?'リフト移動中':this.yacht.linked?'上下連結':boat.blocked?'岸に到着':boat.mode==='bed'?'寝室':boat.mode==='sofa'?'リビング':boat.mode==='walk'?'船内散歩':boat.anchored?'停泊中':'クルーザー');
+    }
+    $('cruise').disabled=!!boat?.finished||!!boat?.yacht&&!this.yacht.sailing;
     const dash=document.querySelector('[data-act=dash]');
     dash.classList.toggle('rowing',!!boat?.accelerating);
-    const dashLabel=boat?.accelerating?'加速中':'加速';
+    const dashLabel=boat?.mode==='walk'?'早歩き':boat?.accelerating?'加速中':'加速';
     if(dash.querySelector('small').textContent!==dashLabel)dash.querySelector('small').textContent=dashLabel;
     if(action.querySelector('small').textContent!==caption){
       action.querySelector('small').textContent=caption;action.ariaLabel=caption;
@@ -2485,13 +2557,14 @@ export class Roam{
     const previousAltitude=p.y;
     if(p.boat){
       if(route||p.autoClimb)this.endBoat();
-      else if(jumpPressed){
+      else if(jumpPressed&&!this.guard.seated&&!this.yacht.busy){
         if(p.boat.gap<7)this.toast('橋の下を抜けてから飛び立とう',1.8);
         else{this.endBoat(true);this.toast('ボートはここで待ってるよ',2)}
       }
     }
     if(p.skis&&(route||p.autoClimb))this.endSkiing();
-    if(p.boat){
+    if(p.boat?.yacht)this.yacht.update(dt,{forward,turn:steering,fast,brake:lowering});
+    else if(p.boat){
       const b=p.boat;
       const stroke=Math.floor(b.phase/(2*Math.PI));
       if(boatTick(p,dt,{forward,turn:steering,fast,brake:lowering})){
@@ -2621,19 +2694,21 @@ export class Roam{
     this.rest=Math.max(0,this.rest-dt);
     if(forward||turn||up)this.rest=0;
     this.walk+=Math.min(18.5,p.groundSpeed*3.8)*dt;
-    const ski=p.skis,boat=p.boat,walking=p.grounded&&!p.floating&&!ski&&!boat;
+    const ski=p.skis,boat=p.boat,walking=p.grounded&&!p.floating&&!ski&&(!boat||boat.mode==='walk');
     this.sfx.footsteps(this.walk,p.groundSpeed,walking,this.guard.board?'board':'grass',dt);
     const stride=walking?clamp(p.groundSpeed/4,0,1):0;
     const bounce=ski ? .126 : p.grounded?.054*stride*Math.abs(Math.sin(this.walk)):.081*Math.cos(p.wing);
     const floating=this.wet*(-.51*MIAOWL_SCALE+.06*Math.sin(3.52*p.time)+.024*Math.cos(this.walk));
     player.position.set(p.x+swing.x,p.y-Math.min(.91,p.y-.22)*kick+bounce+swing.y+floating,p.z+swing.z);
-    if(boat)player.position.copy(boatSeat(boat));
+    if(boat&&!boat.yacht)player.position.copy(boatSeat(boat));
+    if(boat?.yacht)player.position.set(p.x,p.y+bounce,p.z);
     player.rotation.y=Math.PI-p.heading;
     actor.visible=true;actor.scale.set(1,this.rest?.88+.045*Math.cos(this.rest*9):1,1);
     actor.position.set(0,((this.nest.safe&&!this.nest.aboard?.125:0)+(this.held&&p.grounded?.154:0))/MIAOWL_SCALE,0);
     const bodyTilt=(.17+.25*Math.max(0,p.speed)/35-.021*clamp(p.rise,-39,24)+.53*kick)*this.flight+swing.tilt+.062*stride+this.wet*(.11+.05*Math.sin(p.time*3));
     if(ski)actor.scale.y=1-.12*clamp(ski.speed/18,0,1);
-    const tuck=boat?-.075+.053*boat.power*Math.sin(boat.phase):ski?-.36*ski.pitch+(ski.braking?-.14:.12):bodyTilt;
+    if(boat?.mode==='bed')actor.scale.y=.69+.022*Math.cos(2.8*p.time);
+    const tuck=boat?.mode==='bed'?-1.24:boat?-.075+.053*boat.power*Math.sin(boat.phase):ski?-.36*ski.pitch+(ski.braking?-.14:.12):bodyTilt;
     posePitch(actor,ctrl.flip?.running?.19:tuck,follow.flightPitch,dt,10);
     actor.rotation.z=mix(actor.rotation.z,ski?ski.roll*.4+banking*.39:banking*(.08+.5*this.flight)+swing.roll+this.wet*.061*Math.sin(2.5*p.time)+.041*stride*Math.sin(this.walk),f);
     if(boat)actor.rotation.z=boat.rock;
@@ -2641,7 +2716,7 @@ export class Roam{
     if(!flying)this.shadow.position.set(p.x,p.grounded?p.y+.014:this.world.above(p.x,p.z)+.042,p.z);
     animate({time:p.time,phase:this.walk,stride,flight:this.flight,glide:this.glide,flap:p.wing,
       land:0,action:kick*.4,bank:banking,dive:Math.max(kick,this.divePose),menu:false,look:-banking*.37,
-      wind:swing.roll,seated:!!boat,holding:!!this.held,perched:!!p.perch&&p.grounded,catchPhase:this.dip?1-this.dip/.57:0});
+      wind:swing.roll,seated:!!boat&&!walking&&boat.mode!=='lift',holding:!!this.held,perched:!!p.perch&&p.grounded,catchPhase:this.dip?1-this.dip/.57:0});
     this.holdFish();
     if(camera.view?.enabled)camera.clearViewOffset();
     const nearWater=(1-smoothHeight(p.y))*(this.flight+.42*this.wet)*(1-clamp(bank(p.x,p.z)/13,0,1)),view=follow.mode;
@@ -2650,7 +2725,7 @@ export class Roam{
     const porch=this.nest.safe&&!this.nest.aboard&&this.market.estate.level===2&&p.grounded&&!p.guide;
     const ship=this.nest.estate.dock;
     const arriving=boat&&!boat.sea&&!follow.firstPerson?1-T.MathUtils.smoothstep(pier.x-p.x,0,65):0;
-    const targetYaw=porch&&!follow.firstPerson?.18:boat&&!follow.firstPerson?-boat.course-.86*arriving:-p.heading;
+    const targetYaw=boat?.yacht?-boat.heading:porch&&!follow.firstPerson?.18:boat&&!follow.firstPerson?-boat.course-.86*arriving:-p.heading;
     if(follow.snap)follow.yaw=targetYaw;
     if(follow.firstPerson&&!p.guide&&!boat)follow.yaw=-p.heading;
     else follow.track(targetYaw,dt,true,6.8);
@@ -2751,6 +2826,7 @@ export class Roam{
       this.deckBoom=null;
       clearTerrain(camera,p,japan?this.world.above:this.world.groundAt,true);
     }
+    if(boat?.yacht)this.yacht.view(camera,follow,player,key,joy,dt);
     if(this.guard.board?.landed)this.guard.boardCamera(camera,follow);
     if(this.nest.aboard&&p.grounded&&this.nest.estate.dock.motion){
       const m=this.nest.estate.dock.motion;

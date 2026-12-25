@@ -21,6 +21,7 @@ export const boatSeats=[[-.535,.99],[.535,.99],[0,1.99]];
 // the player and passenger seats, including the lateral sway in a turn.
 const seatBase=.146;
 export function boatSeat(b,index=-1){
+ if(b.yacht)return b.seat(index);
  const [left,z]=index<0?[0,0]:boatSeats[index];
  const x=left*Math.cos(b.rock)-seatBase*Math.sin(b.rock);
  const h=b.heading;
@@ -115,10 +116,11 @@ export function disembark(p,fly=false){
 }
 // Open water has no downstream axis. Probe a disc containing the hull,
 // including the bow when turning at rest, before committing a move.
-export function openSea(x,z){
- if(japan||!(Math.abs(x)<=HALF_X-4&&Math.abs(z)<=HALF_Z-4)||beyondValley(x,z)<=1200)return false;
+export function openSea(x,z,pad=3.5){
+ const margin=Math.ceil(pad);
+ if(japan||!(Math.abs(x)<=HALF_X-margin&&Math.abs(z)<=HALF_Z-margin)||beyondValley(x,z)<=1200)return false;
  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
-   if(land(x+i*3.5,z+j*3.5)>WATER_Y)return false;
+   if(land(x+i*pad,z+j*pad)>WATER_Y)return false;
  return true;
 }
 export function seaBoat(x,z,heading=0){
@@ -132,7 +134,7 @@ function sail(p,b,dt,turn,input,fast){
  const count=Math.ceil(dt*45);
  for(let i=0;i<count;i++){
   const step=dt/count;
-  b.heading+=turn*step*(1.67/(1+Math.abs(b.speed)/96));
+  b.heading+=turn*step*((b.yacht?.69:1.67)/(1+Math.abs(b.speed)/96));
   b.course=b.heading;
   const rate=b.anchored?6:Math.abs(drive)>32?1.25:2.5;
   b.speed=mix(b.speed,drive,1-Math.exp(-step*rate));
@@ -141,7 +143,7 @@ function sail(p,b,dt,turn,input,fast){
   const n=Math.ceil(Math.abs(b.speed)*step/3);
   for(let k=0;k<n;k++){
    const ds=b.speed*step/n,x=b.x+dx*ds,z=b.z+dz*ds;
-   if(!openSea(x,z)){
+   if(!openSea(x,z,b.yacht?17:3.5)){
     b.edge=Math.abs(x)>HALF_X-4||Math.abs(z)>HALF_Z-4;
     b.blocked=b.anchored=true;b.speed=0;b.boost=false;
     break;
@@ -155,7 +157,8 @@ function sail(p,b,dt,turn,input,fast){
  b.phase+=dt*(b.speed<0?-1:1)*(2+6*b.power);
  b.rock=.044*Math.sin(p.time*1.91)+.019*Math.cos(p.time*2.89)-turn*.082*b.power;
  b.heave=.046*Math.sin(p.time*2.06)+.022*Math.cos(p.time*3.2)+.012*b.power*Math.sin(b.phase);
- excursions(b,dt);seatPlayer(p,b);
+ if(!b.yacht)excursions(b,dt);
+ seatPlayer(p,b);
  return false;
 }
 export function boatTick(p,dt,{turn=0,forward=0,brake=false,fast=false}={}){
@@ -348,7 +351,7 @@ function wakeMap(){
  return map;
 }
 const wakeSteps=48,wakeAcross=12;
-function wake(root){
+export function wake(root){
  const geo=new T.PlaneGeometry(1,1,wakeAcross,wakeSteps);
  geo.attributes.position.setUsage(T.DynamicDrawUsage);
  geo.attributes.uv.setUsage(T.DynamicDrawUsage);
@@ -359,7 +362,7 @@ function wake(root){
  mesh.visible=false;
  return mesh;
 }
-function trail(rig,b,time){
+export function trail(rig,b,time){
  const mesh=rig.foam,path=rig.track,speed=Math.abs(b.speed),sign=Math.sign(b.speed);
  if(b!==rig.riding||rig.direction!==sign||speed<.12)path.length=0;
  rig.riding=b;rig.direction=sign;
@@ -421,7 +424,7 @@ export class BoatRig{
  }
  update(p,moored){
   this.jetty.visible=Math.abs(p.x-pier.x)<650&&Math.abs(p.z-pier.z)<650;
-  const b=p.boat||moored;
+  const b=p.boat?.yacht?moored:p.boat||moored;
   this.root.visible=!!b&&Math.hypot(p.x-b.x,p.z-b.z,p.y)<410;
   if(!this.root.visible)return;
   this.root.position.set(b.x,WATER_Y,b.z);this.root.rotation.y=Math.PI-b.heading;
