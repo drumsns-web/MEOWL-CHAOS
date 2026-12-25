@@ -20,12 +20,52 @@ const cyl=(g,c,x,y,z,r,h)=>shape(g,round,c,x,y,z,r,h,r);
 const group=g=>{const o=new T.Group();g.add(o);return o};
 const baked=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
 const sunlit=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,fog:false});
-export function bake(g,dynamic=false){
+// Match the softer contrast and cool shadow floor of the aerial tiles.
+// Work in linear light on the merged vertex colours, never on the shared
+// paint swatches also used by characters and ships.
+const monument=sunlit.clone();
+monument.customProgramCacheKey=()=>'aerial-monument';
+monument.onBeforeCompile=s=>{
+ s.vertexShader='varying vec3 masonry;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   masonry=position;`);
+ s.fragmentShader=`
+ varying vec3 masonry;
+ float patina(vec2 p){
+   vec2 f=fract(p);f=f*f*(3.-2.*f);
+   vec2 b=floor(p);
+   vec4 v=fract(sin(dot(b,vec2(21.23,47.11))+vec4(0.,21.23,47.11,68.34))*4375.12);
+   return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y)-.5;
+ }
+ `+s.fragmentShader.replace('#include <opaque_fragment>',`
+   vec2 uvStone=masonry.xz+masonry.y*vec2(.39,.74);
+   float d=length(vViewPosition);
+   float detail=1.-smoothstep(.3,1.4,length(fwidth(uvStone)));
+   float tone=.105*patina(uvStone*.13)+detail*.095*patina(uvStone*.87);
+   outgoingLight*=1.+tone*(1.-smoothstep(800.,3100.,d));
+   // Match the haze on the terrain and retain the current day/night light.
+   float air=.13*smoothstep(160.,1600.,d)+.47*smoothstep(3200.,17600.,d);
+   vec3 sky=vec3(.48,.66,.84)*clamp(.28+outgoingLight.g,.28,1.);
+   outgoingLight=mix(outgoingLight,sky,air);
+   #include <opaque_fragment>`);
+};
+function aerialPaint(c,out){
+ const y=c.r*.2126+c.g*.7152+c.b*.0722;
+ const chroma=Math.max(c.r,c.g,c.b)-Math.min(c.r,c.g,c.b);
+ const saturation=.81-.25*chroma;
+ // Compress bright enamel, lift black tiles and retain coloured markings.
+ const tone=.87-.17*y,grey=y*(1-saturation);
+ return out.setRGB((grey+c.r*saturation)*tone+.016,(grey+c.g*saturation)*tone+.023,
+   (grey+c.b*saturation)*tone+.031);
+}
+export function bake(g,dynamic=false,aerial=false){
+ if(aerial)g.userData.landmark=true;
+ const paint=aerial?new T.Color():null;
  const coords=[],colors=[],indices=[],normals=[];
  const n=new T.Vector3(),mat=new T.Matrix3(),p=new T.Vector3(),light=new T.Vector3(-.52,.81,.34).normalize();
  for(const o of g.children){
   o.updateMatrix();mat.getNormalMatrix(o.matrix);
-  const q=o.geometry,offset=coords.length/3,c=o.material.color;
+  const q=o.geometry,offset=coords.length/3,c=aerial?aerialPaint(o.material.color,paint):o.material.color;
   for(let i=0;i<q.attributes.position.count;i++){
    p.fromBufferAttribute(q.attributes.position,i).applyMatrix4(o.matrix);
    coords.push(p.x,p.y,p.z);
@@ -40,7 +80,7 @@ export function bake(g,dynamic=false){
  geo.setAttribute('position',new T.Float32BufferAttribute(coords,3));
  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.setIndex(indices);
  if(dynamic)geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
- g.clear();g.add(new T.Mesh(geo,dynamic?sunlit:baked));return g;
+ g.clear();g.add(new T.Mesh(geo,aerial?monument:dynamic?sunlit:baked));return g;
 }
 const brown=0x874728,wood=0xb26a37,cream=0xffedbd,white=0xfff8ed,glass=0x71c9e2,ink=0x503333;
 const roofs=[0xe65b3a,0x27988e,0xe29336,0x3873ae,0xb6526c];

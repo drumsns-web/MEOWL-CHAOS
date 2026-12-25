@@ -10,7 +10,7 @@ import {meetingSpot} from './locals.mjs';
 import {Nest} from './nest.mjs';
 import {protectedByShip} from './barrier.mjs';
 import {SkiRig,onSnow,putOnSkis,takeOffSkis,skiTick,approachingGrass} from './ski.mjs';
-import {BoatRig,boatState,board,boatSeat,turnBoat,canLaunch,disembark,boatTick,pier,pierFloor,pierBlocked,stops,remaining} from './boat.mjs';
+import {BoatRig,boatState,openSea,seaBoat,board,boatSeat,turnBoat,canLaunch,disembark,boatTick,pier,pierFloor,pierBlocked,stops,remaining} from './boat.mjs';
 import {SkyGuard} from './skyguard.mjs';
 import {GroundPatrol} from './patrol.mjs';
 import {PrizeFlight} from './prize.mjs';
@@ -31,6 +31,8 @@ import {kiteMix,shipWingMix} from './sound.mjs';
 import {brook} from './valley-assets.mjs';
 const $=id=>document.getElementById(id);
 const set=(id,text)=>{const el=$(id);if(el.textContent!==text)el.textContent=text};
+// Keep the rowing camera and wind mix in range when crossing an ocean.
+const apparentSpeed=p=>p.boat?.sea?Math.min(Math.abs(p.speed),52):Math.abs(p.speed);
 const range=d=>d>=1000?(d/1000).toFixed(2)+' km':Math.round(d)+' m';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 // Keep the lens on the same side of the surface as the character. The
@@ -248,7 +250,7 @@ function chart(season,cx=0,cz=0,rx=HALF_X,w=512){
   Object.assign(map,{season,cx,cz,rx});
   if(japan){japan.chart(map.getContext('2d'),w,h,cx,cz,rx);return map}
   const c=map.getContext('2d'),pixels=c.createImageData(w,h),buf=pixels.data;
-  const unit=2*rx/w,prev=new Float32Array(w);
+  const unit=2*rx/w,prev=new Float32Array(w),shore=new Uint8Array(w*h);
   const relief=clamp(1-unit/40,0,1),shade=clamp(15/unit,.32,4.5);
   const colors=[[184,219,147],[161,213,129],[225,192,115],[227,241,243]][seasons.indexOf(season)];
   for(let j=0;j<h;j++){
@@ -260,6 +262,7 @@ function chart(season,cx=0,cz=0,rx=HALF_X,w=512){
       prev[i]=left=y;
       if(outer){
         const dry=y>=DRY_LAND,slope=clamp(y/1250,0,1),ice=clamp((y-1750)/1300,0,1);
+        if(!dry)shore[i+j*w]=255;
         buf[k]=dry?mix(163-66*slope,236,ice)+light:38;
         buf[k+1]=dry?mix(211-84*slope,246,ice)+light:125;
         buf[k+2]=dry?mix(145-30*slope,253,ice)+light:174;
@@ -273,6 +276,22 @@ function chart(season,cx=0,cz=0,rx=HALF_X,w=512){
       buf[k+2]=mix(colors[2]-a*13+(hue===8?23*f:0),250,snow)+light;
       buf[k+3]=255;
     }
+  }
+  // A short, scale-dependent coastal band separates islands from
+  // deep water. Never sample outside the chart or tint the river.
+  for(let i=0;i<shore.length;i++){
+    if(!shore[i])continue;
+    if(i%w)shore[i]=Math.min(shore[i],shore[i-1]+1);
+    if(i>=w)shore[i]=Math.min(shore[i],shore[i-w]+1);
+  }
+  for(let i=shore.length-1;i>=0;i--){
+    if(!shore[i])continue;
+    let d=shore[i];
+    if(i%w!==w-1)d=Math.min(d,shore[i+1]+1);
+    if(i<shore.length-w)d=Math.min(d,shore[i+w]+1);
+    shore[i]=d;
+    const rim=Math.exp(-d*.151),k=i*4;
+    buf[k]=23+52*rim;buf[k+1]=104+106*rim;buf[k+2]=161+53*rim;
   }
   c.putImageData(pixels,0,0);
   return map;
@@ -568,6 +587,14 @@ function japanDestinations(game,selected,route,nearby){
  set('jpCount',results.length+'件');
  return results;
 }
+function embarkHere(game,spot){
+  const btn=$('seaSpot');
+  btn.hidden=!openSea(spot.x,spot.z);
+  btn.onclick=()=>{
+    const boat=seaBoat(spot.x,spot.z);
+    if(boat){$('worldMap').close();game.toggleBoat(boat)}
+  };
+}
 function portChart(game,selected,resetList=false){
   const {p,nest}=game,a=nest.estate.dock,home=nest.data;
   const ship=game.chartShip,origin=ship?a:p;
@@ -598,7 +625,7 @@ function portChart(game,selected,resetList=false){
     else portChart(game,q);
   });
   set('portHeading',japan?'日本の目的地':ship?'着陸場と目的地':'村と見晴らしスポット');
-  set('navHint',ship?'好きな場所を選んで、空中で停まるか着陸するかを決めよう。':'地図の好きな場所へミャウルが自動で飛びます。');
+  set('navHint',ship?'地図で飛行先を選べます。青い海を選ぶと、そこからボートで出航できます。':'好きな場所へ飛んだり、青い海からボートで出航したりできます。');
   const controls=matchMedia('(pointer:coarse)').matches?'加速を長押し、速度固定で維持。上昇・下降で高度を調整。':
     keyName('ShiftLeft')+' 長押しで加速、'+keyName('Digit5')+' で上限変更、'+keyName('KeyF')+' で速度固定。'+keyName('Space')+' / '+keyName('KeyC')+' で高度を調整。';
   const help=ship?'自動運転中は '+controls+'前後移動・旋回で解除。':'移動操作で自動飛行を解除できます。';
@@ -714,6 +741,7 @@ function portChart(game,selected,resetList=false){
     cancel.hidden=!(ship?a.route:p.guide);
   };
   game.atlas.ranges();
+  embarkHere(game,spot);
   const land=$('landSpot');
   $('skiSpot').hidden=!game.scenic||spot.name!==summit.name;
   $('skiSpot').onclick=()=>{
@@ -753,6 +781,7 @@ function renderAtlas(game,spot,selected){
       dialog.close();game.returnHome(sky);
     };
   }
+  embarkHere(game,spot);
   set('spotName',spot.name);set('spotRange',(spot===landmarks[9]?'標高 8,850 m　':'')+'現在地から '+range(distance(p,spot)));
   $('goSpot').onclick=()=>{
     dialog.close();
@@ -882,14 +911,14 @@ class AirSound{
     if(t-this.last<.08)return;
     this.last=t;
     this.calls(p,kites,yaw,nest.safe,t);
-    const strength=.32*gust+.39*Math.abs(p.speed)/35+.18*Math.min(1,p.y/210);
+    const strength=.32*gust+.39*apparentSpeed(p)/35+.18*Math.min(1,p.y/210);
     const air=1-.94*T.MathUtils.smoothstep(p.y,1500,60000);
     const gale=nest.storm||0;
     this.rumble.gain.setTargetAtTime(gale*(.24+.13*Math.sin(p.time*1.9))*(nest.safe?.72:1),t,.26);
     this.wind.gain.setTargetAtTime(air*(.045+.074*clamp(p.lift/11,0,1)+.18*strength+nest.fade*.113+gale*.15)*(nest.safe?.35:1),t,.36);
     this.wind.filter.frequency.setTargetAtTime(350+640*strength+nest.fade*1400,t,.28);
     const dist=Math.hypot(p.y,Math.max(0,bank(p.x,p.z)));
-    this.river?.gain.setTargetAtTime(.39*clamp(1-dist/64,0,1)**2,t,.27);
+    this.river?.gain.setTargetAtTime(p.boat?.sea ? .13+.13*p.boat.power : .39*clamp(1-dist/64,0,1)**2,t,.27);
   }
 }
 // The splash stays at the point of contact, independent of fish splashes
@@ -1014,7 +1043,10 @@ export class Roam{
     this.boatKey=japan?'meowl-boat-japan-1':'meowl-boat-'+(scenic?'stroll':'free')+'-1';
     try{
       const q=JSON.parse(localStorage.getItem(this.boatKey));
-      if(Number.isFinite(q?.x)&&Number.isFinite(q.offset))this.nest.moored=boatState(q.x,q.offset,q.upstream===true);
+      if(q?.sea&&Number.isFinite(q.heading)){
+        const b=seaBoat(q.x,q.z,q.heading);
+        if(b){b.trip=Number.isFinite(q.trip)?Math.max(0,q.trip):0;this.nest.moored=b}
+      }else if(Number.isFinite(q?.x)&&Number.isFinite(q.offset)&&!q.sea)this.nest.moored=boatState(q.x,q.offset,q.upstream===true);
     }catch{}
     const deck=(x,z)=>this.nest.floor(x,z,this.p);
     const pierAt=(x,z)=>this.pierAt(x,z);
@@ -1052,10 +1084,14 @@ export class Roam{
     $('skiBtn').onclick=()=>this.toggleSkis();
     $('boatBtn').onclick=()=>this.toggleBoat();
     $('boatTurn').onclick=()=>this.turnBoat();
+    $('riverStart').onchange=()=>{
+      const opt=$('riverStart').value;
+      set('boatStartLabel',opt==='sea'?'出航':opt==='resume'?'再開':'川下り');
+    };
     $('boatSpot').onclick=()=>{
       const opt=$('riverStart').value;
       $('worldMap').close();
-      this.toggleBoat(opt==='resume'?this.p.boat||this.nest.moored:boatState(Number(opt)));
+      this.toggleBoat(opt==='resume'?this.p.boat||this.nest.moored:opt==='sea'?seaBoat(-123035,46450,-1.2):boatState(Number(opt)));
     };
     this.sfx=sfx;sfx.jet??=new JetAudio(sfx);this.sound=new AirSound(sfx);this.toast=toast;
     this.english=scenic?null:new English(this,homes);this.trail=feathers(this.scene);this.loopMist=loopMist(this.scene);
@@ -1197,8 +1233,10 @@ export class Roam{
     if(this.indoor||this.dip)return;
     const select=$('riverStart'),saved=this.p.boat||this.nest.moored;
     select.replaceChildren();
-    if(saved&&!saved.finished)select.add(new Option('続きから　あと '+range(remaining(saved.x)),'resume'));
+    if(saved&&!saved.finished)select.add(new Option(saved.sea?'続きから　海の旅':'続きから　あと '+range(remaining(saved.x)),'resume'));
     for(const [name,x] of stops)select.add(new Option(name+'から　'+range(remaining(x)),String(x)));
+    if(!japan)select.add(new Option('中央の海から出航','sea'));
+    select.onchange();
     if(document.pointerLockElement){
       document.exitPointerLock();
       $('worldMap').addEventListener('close',()=>{
@@ -1224,7 +1262,7 @@ export class Roam{
     if(japan&&this.atlasFlying()){
       const origin=this.chartShip?this.nest.estate.dock:this.p;
       this.atlas.frameRoute(origin,this.chartShip?origin.route:origin.guide);
-    }else if(!japan&&this.piloting)this.atlas.center(this.p,1);
+    }else if(!japan&&(this.piloting||this.p.boat?.sea))this.atlas.center(this.p,1);
     else this.atlas.locate(this.p);
     $('worldMap').showModal();
     if(simple)portChart(this);
@@ -1403,15 +1441,21 @@ export class Roam{
     if(japan)return false;
     const p=this.p,b=this.nest.moored;
     return !this.indoor&&!this.piloting&&!this.nest.aboard&&!this.dip&&!p.skis&&!p.perch&&
-      (canLaunch(p)||b&&!b.finished&&p.y<5&&distance(p,b)<6);
+      (canLaunch(p)||p.y<5&&openSea(p.x,p.z)||b&&!b.finished&&p.y<5&&distance(p,b)<6);
   }
   saveBoat(b){
-    this.savedBoatX=b.x;
-    try{localStorage.setItem(this.boatKey,JSON.stringify({x:b.x,offset:b.offset,upstream:b.upstream}))}catch{}
+    this.savedBoatX=b.x;this.savedBoatZ=b.z;
+    const data=b.sea?{sea:true,x:b.x,z:b.z,heading:b.heading,trip:b.trip}:{x:b.x,offset:b.offset,upstream:b.upstream};
+    try{localStorage.setItem(this.boatKey,JSON.stringify(data))}catch{}
   }
   turnBoat(){
     const b=this.p.boat;
     if(!b)return;
+    if(b.sea){
+      b.express=!b.express;this.lastUI=-1;
+      this.toast(b.express?'高速航行　加速すると沖を一気に進めます':'通常航行　岸辺でのんびり進めます',2.4);
+      return;
+    }
     if(!turnBoat(b)){this.toast('桟橋から少し離れてから向きを変えよう',1.8);return}
     this.saveBoat(b);this.lastUI=-1;
     this.toast(b.upstream?'船首を上流へ　バックで流れに乗れるよ':'船首を下流へ　前に漕いで加速しよう',2);
@@ -1426,7 +1470,7 @@ export class Roam{
     }
     this.nest.moored=b;this.saveBoat(b);
     this.boatRig.update(p,b);
-    $('skyUI').classList.remove('boating');this.skiControls(false);
+    $('skyUI').classList.remove('boating','sailing');this.skiControls(false);
     this.lastUI=-1;
   }
   toggleBoat(start=null){
@@ -1439,19 +1483,19 @@ export class Roam{
       return;
     }
     if(!start&&!this.byBoat()){
-      this.toast('川辺で乗るか、地図から「川下り」を選ぼう',2);return;
+      this.toast('海面や川辺で乗れるよ。地図で海を選んでも出航できます',2);return;
     }
     if(this.piloting)this.helm(false);
     if(this.indoor)this.leave();
     this.endSkiing();this.nest.aboard=this.nest.safe=false;
     const old=this.nest.moored;
-    const boat=start||(old&&!old.finished&&distance(p,old)<6?old:boatState(p.x,p.z-channel(p.x)));
+    const boat=start||(old&&!old.finished&&distance(p,old)<6?old:seaBoat(p.x,p.z,p.heading)||boatState(p.x,p.z-channel(p.x)));
     this.nest.moored=null;
     board(p,boat);this.saveBoat(boat);this.boatRig.update(p);
     this.follow.center();this.follow.snap=true;this.follow.stick.reset();
     this.flight=this.hover=this.avoid=this.showHome=this.rest=this.divePose=this.wet=this.branchLook=0;
     this.lastUI=-1;this.target=this.interaction=null;$('arrival').hidden=true;
-    $('skyUI').classList.add('boating');
+    $('skyUI').classList.add('boating');$('skyUI').classList.toggle('sailing',!!boat.sea);
     const down=$('down');down.querySelector('small').textContent='停泊';down.ariaLabel='停泊';
     showControls(true);
     this.toast(matchMedia('(pointer:coarse)').matches?'「加速」は長押し　「連続加速」はタップで切り替え　下に引くとバック':
@@ -2182,8 +2226,8 @@ export class Roam{
     $('boatTurn').hidden=!boat;
     if(boat){
       set('boatTurnKey',keyName('Digit5'));
-      set('boatTurnText',boat.upstream?'下流を向く':'上流を向く');
-      $('boatTurn').disabled=pier.x-boat.x<14;
+      set('boatTurnText',boat.sea?(boat.express?'高速航行 ON':'高速航行 OFF'):boat.upstream?'下流を向く':'上流を向く');
+      $('boatTurn').disabled=!boat.sea&&pier.x-boat.x<14;
     }
     $('skiBtn').hidden=!ski&&!here;
     if(ski||here){
@@ -2213,12 +2257,12 @@ export class Roam{
     set('skyHeight',boat?'0':p.y<999.5?String(Math.round(p.y)):(p.y/1000).toFixed(p.y<99950?1:0));
     set('heightUnit',p.y<999.5?'m':'km');
     const hyper=!!vessel?.hyper;
-    const wideSpeed=hyper||!!ride&&speed>=220;
+    const wideSpeed=hyper||!!(ride||boat?.sea)&&speed>=220;
     $('skySpeed').classList.toggle('hyper',wideSpeed);
     set('skySpeed',wideSpeed?Math.round(speed*3.6).toLocaleString('ja-JP'):speed<277.5?String(Math.round(speed*3.6)):(speed/1000).toFixed(1));
     set('speedUnit',wideSpeed||speed<277.5?'km/h':'km/s');
-    const tripDistance=boat?remaining(p.x):ski?ski.trip:ride?ride.logDistance||0:p.distance;
-    set('tripLabel',boat?'桟橋まで':ski?'滑走距離':ride?'船の移動':'飛行距離');
+    const tripDistance=boat?.sea?boat.trip:boat?remaining(p.x):ski?ski.trip:ride?ride.logDistance||0:p.distance;
+    set('tripLabel',boat?.sea?'航行距離':boat?'桟橋まで':ski?'滑走距離':ride?'船の移動':'飛行距離');
     set('skyDist',tripDistance<1000?Math.floor(tripDistance)+' m':(tripDistance/1000).toFixed(2)+' km');
     const trip=$('skyTravel'),busy=vessel?!!(vessel.auto||vessel.route):p.autoClimb||p.diving,backToEarth=p.y>=MAX_ALT-.5;
     const destination=busy?'停止':backToEarth?'地上へ':'宇宙へ';
@@ -2313,10 +2357,10 @@ export class Roam{
     }
     if(this.piloting)caption='席を立つ';
     if(boat){
-      set('skyPlace',boat.finished?'下流の桟橋':boat.anchored?'停泊中':boat.gap<28?'橋をくぐるよ':
+      set('skyPlace',boat.sea?(boat.blocked?(boat.edge?'地図の端':'岸に到着'):boat.anchored?'停泊中':farSpots.find(q=>distance(p,q)<5000&&openSea(q.x,q.z))?.name||place(p.x,p.z)):boat.finished?'下流の桟橋':boat.anchored?'停泊中':boat.gap<28?'橋をくぐるよ':
         boat.speed<-.08?'上流へ移動中':remaining(p.x)<90?'桟橋に接近中':boat.spin>.5*Math.PI?'後ろ向きで川下り':place(p.x,p.z));
       caption=boat.finished?'降りる':boat.anchored?'再開':'停泊';
-      label=boat.anchored&&!boat.finished?'川下りを再開':'';
+      label=boat.anchored&&!boat.finished?(boat.sea?'停泊を解除':'川下りを再開'):'';
     }
     $('cruise').disabled=!!boat?.finished;
     const dash=document.querySelector('[data-act=dash]');
@@ -2387,7 +2431,9 @@ export class Roam{
       const route=p.guide||(target&&visitRoute(target));
       const ship=this.nest.estate.dock;
       $('atlasRoute').hidden=!boat&&!route&&!ship?.route;
-      if(boat){
+      if(boat?.sea){
+        set('atlasRoute',boat.blocked?'旋回・バックで離れよう':boat.express?'高速航行':'海の旅');
+      }else if(boat){
         const up=boat.speed<0,next=up?stops.findLast(([,x])=>x<p.x):stops.find(([,x])=>x>p.x);
         set('atlasRoute',next?next[0]+'まで '+range(Math.abs(remaining(p.x)-remaining(next[1]))):boat.finished?'桟橋に到着':up?'源流へ':'下流の桟橋へ');
       }else if(route){
@@ -2451,7 +2497,7 @@ export class Roam{
       if(boatTick(p,dt,{forward,turn:steering,fast,brake:lowering})){
         this.saveBoat(b);
         this.arrived('下流の桟橋に到着！','みんなで川下り　「桟橋に降りる」で上陸しよう');
-      }else if(Math.abs(p.x-this.savedBoatX)>80)this.saveBoat(b);
+      }else if(Math.hypot(p.x-this.savedBoatX,p.z-this.savedBoatZ)>80)this.saveBoat(b);
       if(!b.finished&&b.speed<0&&!$('arrival').hidden)$('arrival').hidden=true;
       if(Math.abs(b.speed)>1&&b.power>.35&&Math.floor(b.phase/(2*Math.PI))!==stroke){
         this.sfx.play('splash',.065*b.power,1.14+.05*Math.sin(p.time));
@@ -2603,7 +2649,7 @@ export class Roam{
     // garden until takeoff, leaving manual orbit and first person alone.
     const porch=this.nest.safe&&!this.nest.aboard&&this.market.estate.level===2&&p.grounded&&!p.guide;
     const ship=this.nest.estate.dock;
-    const arriving=boat&&!follow.firstPerson?1-T.MathUtils.smoothstep(pier.x-p.x,0,65):0;
+    const arriving=boat&&!boat.sea&&!follow.firstPerson?1-T.MathUtils.smoothstep(pier.x-p.x,0,65):0;
     const targetYaw=porch&&!follow.firstPerson?.18:boat&&!follow.firstPerson?-boat.course-.86*arriving:-p.heading;
     if(follow.snap)follow.yaw=targetYaw;
     if(follow.firstPerson&&!p.guide&&!boat)follow.yaw=-p.heading;
@@ -2644,7 +2690,7 @@ export class Roam{
       const gap=ramp?-deck.z:0,back=Math.cos(follow.viewYaw+(ship?.yaw||0));
       const sweep=ctrl.flip?.sideView||0;
       const yaw=follow.viewYaw+sweep*1.15;
-      const arm=[5.2,7.4,14.6][view]+sweep*(portrait?6.5:10)+(portrait?1.23:0)+Math.abs(p.speed)*.038+nearWater*(portrait?5.4:3.25);
+      const arm=[5.2,7.4,14.6][view]+sweep*(portrait?6.5:10)+(portrait?1.23:0)+apparentSpeed(p)*.038+nearWater*(portrait?5.4:3.25);
       const range=ramp&&back>0?Math.min(arm,Math.max(1,gap+.32)/back):arm;
       const base=[.12,.188,.69][view]+.12*smoothHeight(p.y-64)+(ramp&&ship.port&&!ship.port.field?.34*clamp((27-gap)*.2,0,1)*Math.max(0,back):0);
       const overview=view===2;
@@ -2679,7 +2725,7 @@ export class Roam{
       const scale=Math.min(1,range/Math.hypot(r,dy+this.avoid));
       camera.position.set(mix(p.x,x,scale),this.look.y+(dy+this.avoid)*scale,mix(p.z,z,scale));
       const skyFov=overview?58:portrait?62:clamp(48*1.78/camera.aspect,40,48);
-      camera.fov=mix((portrait?62:52)+Math.abs(p.speed)*.17,skyFov,sky.high);
+      camera.fov=mix((portrait?62:52)+apparentSpeed(p)*.17,skyFov,sky.high);
       if(ski&&!follow.manual)camera.fov+=12;
       follow.frameFlight(player.position,this.look);
       camera.lookAt(this.look);

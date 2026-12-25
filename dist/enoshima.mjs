@@ -138,7 +138,7 @@ export function seaCandle(parent,site,soft){
  drum(53.4,.26,.72,white,3.17);
  cyl(g,aluminium,0,56.74,0,.095,6.12);
  crossings(g,site.top-site.h,soft);
- bake(g,true);
+ bake(g,true,true);
  g.name='江の島シーキャンドル';
  g.position.set(site.x,site.top-site.h,site.z);
  return g;

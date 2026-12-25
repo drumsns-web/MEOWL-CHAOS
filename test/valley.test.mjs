@@ -801,7 +801,12 @@ test('unlimited flight reaches every edge, hovers above the timed round and can 
   assert.ok(p.time>200&&p.distance>1700);
   assert.equal(p.y,MAX_ALT);
   p.tick(220,{up:-1});
-  assert.ok(p.grounded&&Math.abs(p.y-land(p.x,p.z)-.025)<1e-6);
+  // Every edge now ends in the outer sea. Check a dry landing as well.
+  assert.ok(p.grounded&&p.floating&&p.y===WATER_Y);
+  p.reset();
+  Object.assign(p,{x:160000,z:0,y:MAX_ALT,grounded:false});
+  p.tick(220,{up:-1});
+  assert.ok(p.grounded&&!p.floating&&Math.abs(p.y-land(p.x,p.z)-.025)<1e-6);
 });
 
 test('the guide reaches the river from high above all valley corners and from the middle',()=>{

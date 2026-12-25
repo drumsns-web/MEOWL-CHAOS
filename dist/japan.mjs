@@ -168,8 +168,8 @@ function buildJapan(scene,soft,surface,country){
  return {scene,scenery,imagery,urban:this.urban,trees:[],groundAt:height,above:this.above,perchAt:()=>null,
   change(i){scene.userData.paint=i},drawView(){},
   tick(dt,p){
-   if(imagery){height(p.x,p.z,coord,0);imagery.tick(dt,p,tile)}
    if(scenery.visible)skyline(p);
+   if(imagery){height(p.x,p.z,coord,0);imagery.tick(dt,p,tile)}
    const town=scenery.visible?districts.find(c=>Math.abs(c.site.x-p.x)<4200&&Math.abs(c.site.z-p.z)<4200&&!c.covered()):null;
    localTown.set(town?.site.x??1e7,town?.site.z??1e7);
    update(p);

@@ -103,6 +103,7 @@ export function showControls(free){
  for(const [id,code] of Object.entries(pilotKeys))document.getElementById(id).dataset.shortcut=keyName(code);
  if(helm)delete document.getElementById('cameraMode').dataset.shortcut;
  const skiing=free&&document.getElementById('skyUI').classList.contains('skiing');
+ const sailing=free&&document.getElementById('skyUI').classList.contains('sailing');
  const boating=free&&document.getElementById('skyUI').classList.contains('boating');
  const combat=free&&document.body.dataset.combat;
  document.querySelector('.keys').innerHTML=helm?
@@ -110,13 +111,13 @@ export function showControls(free){
   combat==='deck'?
   k('KeyW','KeyS')+' 前後　'+k('KeyA','KeyD')+' 旋回　'+k('KeyE')+(mouseName('KeyE')?' / '+mouseName('KeyE'):'')+' 捕獲網　'+k('Space')+' 飛び立つ　'+k('KeyB')+' 帰還':
   boating?
-  k('KeyA','KeyD')+' 舵　'+k('KeyW')+' 前進　'+k('KeyS')+' バック　'+k('Digit5')+' 反転　'+k('KeyC')+' 停泊　'+k('ShiftLeft')+' 加速　'+k('Space')+' 飛び立つ　'+k('Digit4')+' 降りる':skiing?
+  k('KeyA','KeyD')+' 舵　'+k('KeyW')+' 前進　'+k('KeyS')+' バック　'+k('Digit5')+(sailing?' 航行速度　':' 反転　')+k('KeyC')+' 停泊　'+k('ShiftLeft')+' 加速　'+k('Space')+' 飛び立つ　'+k('Digit4')+' 降りる':skiing?
   k('KeyW')+' 滑り出す　'+k('KeyA','KeyD')+' ターン　'+k('KeyS','KeyC')+' ブレーキ　'+k('Space')+' ジャンプ　'+k('ShiftLeft')+' 加速　'+k('Digit3')+' 板を外す':free?
   k('KeyW','KeyS')+' 前後　'+k('KeyA','KeyD')+' 旋回　'+k('Space')+' ジャンプ・上昇　'+k('KeyC')+' 下降　'+k('ShiftLeft')+' 加速　'+k('KeyE')+(mouseName('KeyE')?' / '+mouseName('KeyE'):'')+(combat==='gun'?' 連射　'+k('Digit9')+' 敵船へ':'　つかむ'):
   k('KeyW','KeyA','KeyS','KeyD')+' 移動　'+k('Space')+' ジャンプ・飛行　'+k('KeyE')+' いたずら　'+k('ShiftLeft')+' ダッシュ　'+k('KeyV')+' 視点';
  if(free)document.getElementById('tip').textContent=keyName('KeyN')+(document.body.classList.contains('strolling')?' 天気　':' 巣　')+keyName('KeyH')+' 家へ　'+keyName('KeyR')+' 川へ　'+keyName('KeyF')+' 自動前進　'+keyName('KeyV')+' 視点　'+keyName('KeyM')+' マウス　'+keyName('KeyX')+' 視点リセット　'+inputName('KeyQ')+' 急降下';
  const home=document.getElementById('returnNest');
- if(boating)document.getElementById('tip').textContent='川下り　'+keyName('ShiftLeft')+' 長押しで加速　'+keyName('KeyF')+' 連続加速の切り替え　'+keyName('KeyV')+' 視点';
+ if(boating)document.getElementById('tip').textContent=(sailing?'海の旅　':'川下り　')+keyName('ShiftLeft')+' 長押しで加速　'+keyName('KeyF')+' 連続加速の切り替え　'+keyName('KeyV')+' 視点';
  if(skiing)document.getElementById('tip').textContent='雪羽の峰　赤と青の旗を目印に自由に滑ろう';
  document.getElementById('returnKey').textContent=keyName('KeyB');
  document.getElementById('skyKey').textContent=keyName('KeyT');

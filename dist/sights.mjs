@@ -189,7 +189,7 @@ function roofIndex(geo){
 function make(q,low){
  const g=q.root=new T.Group();
  if(q.venue)drawVenue(g,q,low);else if(q.regional)drawLandmark(g,q,low);else if(q.metro)drawTokyo(g,q,low);else if(q.h)spire(g,q);else fort(g,q);
- bake(g,true);
+ bake(g,true,true);
  // Compute collision planes only when a character actually comes close.
  q.sample=(x,z)=>{
   q.sample=roofIndex(g.children[0].geometry);

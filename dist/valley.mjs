@@ -291,15 +291,66 @@ function noise(x,z){
  const i=Math.floor(x),j=Math.floor(z),u=smooth(x-i);
  return mix(mix(grain(i,j),grain(i+1,j),u),mix(grain(i,j+1),grain(i+1,j+1),u),smooth(z-j));
 }
+// Islands are bounded by disjoint ellipses. The irregular shoreline of
+// each is a single polar curve, so the water between them always has
+// an outlet. Coordinates and semi-axes in this table are kilometres.
+const islands=[
+ [0,0,108,145],[-176,46.45,66,104],
+ [-1770,-1220,236,224],[160,-1220,396,254],[1770,-1220,238,250],
+ [-460,-370,250,384],[-1350,320,238,390],[-880,320,210,221],
+ [420,320,283,315],[1310,320,382,284],[-1770,1230,256,242],
+ [1310,1230,275,238],[1770,1230,170,260],[160,0,49,141],
+ [-1180,-1000,328,475],[-570,-1175,279,276],[-1710,-438,314,476],
+ [-956,-190,232,223],[-1820,496,170,380],[-1070,1010,403,401],
+ [-290,665,361,465],[-74,-568,130,293],[500,-547,392,298],
+ [1095,-1168,443,268],[1765,-475,208,423],[1839,330,140,334],
+ [922,801,479,141],[293,1157,303,327],[-485,1342,340,122]
+];
+const shelves=new Map();
+const sector=(x,z)=>Math.floor(x/128)*64+Math.floor(z/128);
+function stockIslands(){
+ const rnd=random(73991);
+ // Leave the named bays and their approaches open.
+ const bays=[[-880,-1220],[1310,-370],[830,1230],[-113,46]];
+ for(let i=0;i<480;i++){
+   const x=rnd()*3880-1940,z=rnd()*2860-1430;
+   const a=9+125*rnd()**2,b=a*(.36+1.15*rnd());
+   if(Math.abs(x)+a>2020||Math.abs(z)+b>1500||
+      bays.some(([u,v])=>Math.hypot(x-u,z-v)<Math.max(a,b)+35)||
+      islands.some(([u,v,w,h])=>Math.abs(x-u)<w+a+12&&Math.abs(z-v)<h+b+12))continue;
+   islands.push([x,z,a,b]);
+ }
+ for(const [x,z,w,h] of islands){
+   const island={x,z,w,h,phase:x===-176?0:rnd()*6.28};
+   for(let u=Math.floor((x-w)/128);u<=Math.floor((x+w)/128);u++)
+    for(let v=Math.floor((z-h)/128);v<=Math.floor((z+h)/128);v++){
+     const key=u*64+v;
+     if(!shelves.has(key))shelves.set(key,[]);
+     shelves.get(key).push(island);
+    }
+ }
+}
+function inland(x,z){
+ const group=shelves.get(sector(x,z));
+ if(group)for(const i of group){
+   const u=(x-i.x)/i.w,v=(z-i.z)/i.h,r=Math.sqrt(u*u+v*v);
+   if(r>=1)continue;
+   const a=Math.atan2(v,u),s=i.phase;
+   const edge=.8+.094*Math.sin(3*a+s)+.053*Math.sin(5*a-s*3)+
+     .031*Math.sin(11*a+s*4)+.014*Math.sin(23*a+s)+.007*Math.sin(51*a-s);
+   if(r<edge)return (edge-r)*Math.min(i.w,i.h)*1000;
+ }
+ return 0;
+}
+stockIslands();
 export function frontier(x,z){
  const d=beyondValley(x,z);
  if(d<=1200)return 8;
+ const depth=inland(x/1000,z/1000);
+ if(depth<=0)return 0;
  const a=x+48000*noise(x/165000,z/155000),b=z+52000*noise(z/144000,x/186000);
- const shelf=.19+.75*noise(a/262000,b/262000)+.33*noise(b/92000,a/92000)
-    +.14*noise(a/27000,b/27000)+.048*noise(b/8900,a/8900)+.015*noise(x/1800,z/1800);
- const coast=mix(.62,shelf,smooth((d-24500)/45000));
- if(coast<=0)return 0;
- const shore=smooth(coast/.27);
+ const coast=mix(.62,Math.min(.82,depth/45000),smooth((d-24500)/45000));
+ const shore=smooth(depth/14000);
  const massif=smooth(.45+.73*noise(a/118000,b/84000));
  const ridge=1-Math.abs(noise(x/24000,z/29000)+.35*noise(z/9100,x/9100));
  const folds=.63+.27*noise(b/6700,a/6700)+.1*noise(x/2300,z/2300);
@@ -309,7 +360,7 @@ export function frontier(x,z){
  // The former decorative skyline is now terrain that can be landed on.
  const rim=d<47000?(1-smooth((d-24000)/23000))*(3100+2550*noise(x/6100,z/6600)+
     1120*noise(z/3550,x/4100)+380*noise(x/1800,z/1800)):0;
- return mix(8,shore*Math.max(1,hills+Math.max(mountains,rim)),smooth((d-1200)/11200));
+ return mix(8,mix(Math.min(18,depth*.009),Math.max(18,hills+Math.max(mountains,rim)),shore),smooth((d-1200)/11200));
 }
 
 // The original snow mesh overlaps the outer ranges near the valley edge.

@@ -34,9 +34,42 @@ function layer(zoom){
   map.needsUpdate=true;
  }};
 }
+// Project the real silhouette along the same light vector as the urban
+// footprints. Retain one small alpha stamp per nearby static mesh.
+const stamps=new WeakMap();
+function landmarkShade(ctx,root){
+ const geo=root.children[0].geometry;
+ let stamp=stamps.get(geo);
+ if(!stamp){
+  const p=geo.attributes.position,index=geo.index.array;
+  const u=new Float32Array(p.count),v=new Float32Array(p.count);
+  let x0=Infinity,z0=Infinity,x1=-Infinity,z1=-Infinity;
+  for(let i=0;i<p.count;i++){
+   const h=Math.max(0,p.getY(i));
+   const x=u[i]=p.getX(i)-1.12*h,z=v[i]=p.getZ(i)+.44*h;
+   x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);
+  }
+  const image=document.createElement('canvas'),pitch=Math.max(2.25,(x1-x0)/384,(z1-z0)/384);
+  image.width=Math.ceil((x1-x0)/pitch)+2;image.height=Math.ceil((z1-z0)/pitch)+2;
+  const c=image.getContext('2d');
+  c.setTransform(1/pitch,0,0,1/pitch,1-x0/pitch,1-z0/pitch);
+  c.fillStyle='#fff';c.beginPath();
+  for(let i=0;i<index.length;i+=3){
+   const a=index[i],b=index[i+1],d=index[i+2];
+   if(Math.max(p.getY(a),p.getY(b),p.getY(d))<1.6)continue;
+   // Keep just one winding, so overlapping faces cannot cut holes.
+   if((u[b]-u[a])*(v[d]-v[a])-(u[d]-u[a])*(v[b]-v[a])<.025)continue;
+   c.moveTo(u[a],v[a]);c.lineTo(u[b],v[b]);c.lineTo(u[d],v[d]);c.closePath();
+  }
+  c.fill();
+  stamp={image,x:x0-pitch,z:z0-pitch,pitch};stamps.set(geo,stamp);
+ }
+ const {x,z}=root.position,{image,pitch}=stamp;
+ ctx.drawImage(image,x+stamp.x,z+stamp.z,image.width*pitch,image.height*pitch);
+}
 // One small local contact-shadow atlas projected onto the same sloping
 // terrain as the ortho imagery. Never paint a hovering flat quad.
-function shadows(urban,country){
+function shadows(urban,country,scenery){
  const canvas=document.createElement('canvas');
  const n=1024,span=4608;
  canvas.width=canvas.height=n;
@@ -52,6 +85,10 @@ function shadows(urban,country){
   ctx.setTransform(n/span,0,0,n/span,n*.5-p.x*n/span,n*.5-p.z*n/span);
   ctx.fillStyle='#fff';
   country.shadows(ctx);
+  for(const root of scenery.children){
+   if(root.visible&&root.userData.landmark&&Math.abs(root.position.x-p.x)<3100&&Math.abs(root.position.z-p.z)<3100)
+    landmarkShade(ctx,root);
+  }
   ctx.fillStyle='#fff';
   urban.nearby(p,b=>{
    const dx=-b.h*1.12,dz=b.h*.44;
@@ -73,7 +110,7 @@ function shadows(urban,country){
 }
 export function flightImagery(urban,country,scenery){
  const coarse=layer(12),mid=layer(14),fine=layer(16),layers=[coarse,mid,fine];
- const shade=shadows(urban,country);
+ const shade=shadows(urban,country,scenery);
  const at=new T.Vector2(),active=new Map(),failed=new Map();
  let online=true,queue=[],wanted=new Set(),last=0,prev=null,velocity=0,loaded=0;
  try{online=localStorage.getItem('meowl-japan-tiles')!=='off'}catch{}

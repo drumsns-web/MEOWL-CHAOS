@@ -412,7 +412,84 @@ function valleyHaze(material,background){
       if(gl_FragColor.a<.003)discard;`}`);
   };
 }
+// Two independent wind directions and several wavelengths. A single
+// small wrapping noise map supplies filtered ripples, even at grazing angles.
+function seaNoise(){
+ const rnd=random(8142),data=new Uint8Array(128*128*4);
+ for(let i=0;i<data.length;i++)data[i]=rnd()*256;
+ const map=new T.DataTexture(data,128,128);
+ map.wrapS=map.wrapT=T.RepeatWrapping;
+ map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;
+ map.generateMipmaps=true;map.needsUpdate=true;
+ return map;
+}
+function seaLight(material,clock,noise,sun){
+ const compile=material.onBeforeCompile;
+ material.customProgramCacheKey=()=>'island-shore';
+ material.onBeforeCompile=(s,renderer)=>{
+  compile.call(material,s,renderer);
+  s.uniforms.tide=clock;s.uniforms.ripples={value:noise};s.uniforms.seaSun={value:sun};
+  // Keep sub-metre ripples stable even 2,000 km from the origin. Each
+  // wave completes an integer number of cycles per 1024 m repeat.
+  const shared='uniform float tide; varying vec2 swellUV; varying float waterWeight;\n';
+  s.vertexShader=shared+s.vertexShader.replace('#include <project_vertex>',`
+    swellUV=mod(modelMatrix[3].xz,1024.)+position.xz;
+    vec2 away=(modelMatrix[3].xz-cameraPosition.xz)+position.xz;
+    float radius=length(away);
+    waterWeight=step(0.,position.y)*(1.-smoothstep(.04,.52,position.y));
+    vec2 q=swellUV*.00613592315;
+    float swell=.11*sin(dot(q,vec2(13.,22.))+tide*1.26)
+               +.07*cos(dot(q,vec2(27.,-9.))-tide*1.61);
+    // Leave the hull's near wake clear. The boat has its own heave.
+    transformed.y+=waterWeight*swell*(.16+.84*smoothstep(12.,34.,radius))*(1.-smoothstep(95.,285.,radius));
+    #include <project_vertex>`);
+  s.fragmentShader=shared+'uniform sampler2D ripples; uniform vec3 seaSun;\n'+s.fragmentShader.replace('float haze=.63',`
+    float wet=waterWeight*(1.-smoothstep(3500.,11500.,length(valleyDelta)));
+    if(wet>.001){
+     vec2 sea=swellUV/1024.;
+     float time=tide;
+     vec2 drift=texture2D(ripples,sea*2.+vec2(.0012,.0023)*time).rg-.5;
+     vec2 scaleUV=mat2(4.,-3.,3.,4.)*sea;
+     vec2 w=texture2D(ripples,scaleUV*vec2(1.,5.)+.017*drift+vec2(-.002,.008)*time).rg-.5;
+     vec2 chop=texture2D(ripples,mat2(19.,11.,-11.,19.)*sea*vec2(1.,3.)+.012*w+.019*drift-vec2(.011,.016)*time).ba-.5;
+     vec2 grain=texture2D(ripples,scaleUV*vec2(19.,64.)+.009*chop+vec2(.016,.024)*time).rg-.5;
+     vec2 slope=.21*drift+.33*w+.29*chop+.18*grain;
+     vec3 normalSea=normalize(vec3(slope.x,1.,slope.y));
+     vec3 eyeSea=normalize(-valleyDelta);
+     vec3 reflected=reflect(-eyeSea,normalSea);
+     float fresnel=pow(1.-max(0.,dot(eyeSea,normalSea)),3.);
+     float sunGlare=pow(max(0.,dot(reflected,normalize(seaSun))),94.);
+     float wave=.52*drift.y+.65*w.x+.49*chop.y+.32*grain.x;
+     float glitter=smoothstep(.36,.625,wave)*(.35+.65*fresnel);
+     vec3 deep=diffuseColor.rgb*vec3(.29,.73,.94);
+     vec3 aqua=vec3(.025,.48,.56);
+     vec3 water=mix(deep,aqua,clamp(.29+.52*wave+.22*drift.x,0.,1.));
+     vec3 skyLight=mix(vec3(.65,.88,.98),vec3(.13,.48,.89),clamp(reflected.y,0.,1.));
+     water=mix(water,skyLight,clamp(.06+.66*fresnel+.47*slope.y,0.,.86));
+     water+=vec3(1.,.97,.88)*(glitter+sunGlare*.89);
+     vec3 lightSea=clamp(outgoingLight/max(diffuseColor.rgb,vec3(.005)),vec3(.13),vec3(1.31));
+     outgoingLight=mix(outgoingLight,water*lightSea,wet);
+    }
+    float haze=.63`);
+ };
+}
+// Software mode reuses the fine terrain vertices for broad, moving
+// ribbons of skylight. The underlying surface and collision stay level.
+function rippleColors(mesh,t){
+ const {position,color}=mesh.geometry.attributes;
+ for(let i=0;i<position.count;i++){
+  const h=position.getY(i);
+  if(h<0||h>.04)continue;
+  const x=position.getX(i)+mesh.position.x,z=position.getZ(i)+mesh.position.z;
+  const w=.5+.26*Math.sin(.15*x+.26*z+t*1.26)+.24*Math.cos(.33*x-.11*z-t*1.61);
+  const glint=.32*smooth((w-.79)*5);
+  color.setXYZ(i,.013+glint,.207+.18*w+glint,.414+.15*w+glint);
+ }
+ color.needsUpdate=true;
+}
 function valleyFloor(scene,soft,ground){
+  const time={value:0},weather={value:new T.Vector2()};
+  const ripples=soft?null:seaNoise(),nearSea=[];
   const mountain=snowMountain(scene);
   // Keep the remote grids below the hand-built valley. Overlap the
   // lowland apron before releasing its last row of tiles.
@@ -422,7 +499,10 @@ function valleyFloor(scene,soft,ground){
     return d<1200?8-126*(1-smooth((d-200)/1000)):frontier(x,z);
   },'空の大地',(mesh,step)=>{
     mesh.renderOrder=100.45;
-    if(!soft)valleyHaze(mesh.material,true);
+    if(!soft){
+      valleyHaze(mesh.material,true);
+      seaLight(mesh.material,time,ripples,scene.userData.daylight.position);
+    }else if(step<=16)nearSea.push(mesh);
   },(c,x,z,h,winter)=>{
     if(h>=0&&h<DRY_LAND||h>2400||winter&&h>95)return;
     const t=.5+.24*Math.sin(.0012*x+.0004*z)+.26*Math.cos(.0015*z-.0002*x+Math.sin(.0021*x));
@@ -461,7 +541,6 @@ function valleyFloor(scene,soft,ground){
     base[i+2]=255*smooth(((Math.abs(z-channels[a])*norm[a]-halfWidth[a])-.35)/3.3);
     base[i+3]=255*coreSnow(y);
   }
-  const time={value:0},weather={value:new T.Vector2()};
   if(!soft)material.onBeforeCompile=s=>{
     s.uniforms.breeze=time;s.uniforms.flow=weather;
     s.fragmentShader='uniform float breeze;uniform vec2 flow;\n'+s.fragmentShader.replace('#include <map_fragment>',`
@@ -506,6 +585,8 @@ function valleyFloor(scene,soft,ground){
       if(!soft)valleyHaze(vista.material,true);
     }
     landscape(p);
+    if(soft&&p.y<550&&beyondValley(p.x,p.z)>1200)
+      for(const mesh of nearSea)rippleColors(mesh,t);
     scene.userData.localMist=1-smooth((beyondValley(p.x,p.z)-850)/1150);
     const range=alpineView(mountain,vista,p.y);
     // Crossfade the local grass over the distant valley before releasing
@@ -1502,13 +1583,13 @@ function details(scene,soft,groundAt){
         for(let i=0;i<n;i++){
           const a=tufts[i],x=p.x+wrap(a.x-p.x,31),z=p.z+wrap(a.z-p.z,31);
           if(!a.ready||Math.abs(x-a.x)>.1||Math.abs(z-a.z)>.1){
-            a.ready=true;a.x=x;a.z=z;a.y=groundAt(x,z);a.bare=onRoad(x,z)||hasSnow(x,z,a.y);
+            a.ready=true;a.x=x;a.z=z;a.y=groundAt(x,z);a.bare=a.y<DRY_LAND||onRoad(x,z)||hasSnow(x,z,a.y);
           }
           const l=i*9,h=!a.bare&&a.y>=DRY_LAND&&clearing(x,z)>2.2&&!nearby(x,z,15)?a.h:0;
           const sw=(.45+Math.sin(a.phase+t*3+x*.3+z*.21)*.36)*h*gust;
           pts[l]=x-a.w;pts[l+1]=a.y-.16;pts[l+2]=z-.11;
           pts[l+3]=x+a.w;pts[l+4]=a.y-.16;pts[l+5]=z+.11;
-          pts[l+6]=x+w.dx*sw;pts[l+7]=a.y+h;pts[l+8]=z+w.dz*sw;
+          pts[l+6]=x+w.dx*sw;pts[l+7]=h?a.y+h:a.y-.16;pts[l+8]=z+w.dz*sw;
         }
         grass.attributes.position.needsUpdate=true;
       }

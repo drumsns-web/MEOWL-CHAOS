@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {channel,slope,width,bank,clamp,mix,source,pier,WATER_Y,smooth,random} from './valley.mjs';
+import {japan,land,beyondValley,HALF_X,HALF_Z,channel,slope,width,bank,clamp,mix,source,pier,WATER_Y,smooth,random} from './valley.mjs';
 import {bridges} from './roads.mjs';
 import {bake,shape,group,box,ball,cyl,cone} from './village.mjs';
 
@@ -73,7 +73,7 @@ export function board(p,b){
 }
 export function turnBoat(b){
  // The bow needs room to swing clear of the landing stage.
- if(!b||pier.x-b.x<14)return false;
+ if(!b||b.sea||pier.x-b.x<14)return false;
  b.upstream=!b.upstream;
  b.boost=false;
  return true;
@@ -81,7 +81,7 @@ export function turnBoat(b){
 // Allow one passenger to explore at a time. A full-speed boat still has
 // over two seconds to recover the bird before a bridge or the jetty.
 function excursions(b,dt){
- const room=Math.min(b.gap,pier.x-b.x);
+ const room=b.sea?Infinity:Math.min(b.gap,pier.x-b.x);
  if(b.excursion){
   const trip=b.excursion;
   trip.time+=dt;
@@ -104,12 +104,59 @@ export function disembark(p,fly=false){
  p.jump.reset();
  if(b.finished){
   p.z=pier.z+3.3;p.heading=Math.PI;p.touchDown(pier.height+.025,false);
+ }else if(b.sea){
+  p.x+=2.45*Math.cos(b.heading);p.z+=2.45*Math.sin(b.heading);p.touchDown(WATER_Y,true);
  }else{
   // Leave space for the hull and stand clear of the oars.
   const sign=b.offset>0?-1:1;
   p.z+=sign*2.35;p.touchDown(WATER_Y,true);
  }
  if(fly){p.floating=p.grounded=false;p.y+=.54;p.jump.flying=true;p.rise=5.6}
+}
+// Open water has no downstream axis. Probe a disc containing the hull,
+// including the bow when turning at rest, before committing a move.
+export function openSea(x,z){
+ if(japan||!(Math.abs(x)<=HALF_X-4&&Math.abs(z)<=HALF_Z-4)||beyondValley(x,z)<=1200)return false;
+ for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
+   if(land(x+i*3.5,z+j*3.5)>WATER_Y)return false;
+ return true;
+}
+export function seaBoat(x,z,heading=0){
+ if(!openSea(x,z))return null;
+ return {...boatState(),sea:true,x,z,heading,course:heading,gap:Infinity,express:false};
+}
+function sail(p,b,dt,turn,input,fast){
+ // Ferry boost requires an explicit second switch. Reduce rudder
+ // sensitivity at speed, but always let the boat pivot to leave shore.
+ const drive=b.anchored?0:input<0?8*input:fast?(b.express?1000:32):input*13;
+ const count=Math.ceil(dt*45);
+ for(let i=0;i<count;i++){
+  const step=dt/count;
+  b.heading+=turn*step*(1.67/(1+Math.abs(b.speed)/96));
+  b.course=b.heading;
+  const rate=b.anchored?6:Math.abs(drive)>32?1.25:2.5;
+  b.speed=mix(b.speed,drive,1-Math.exp(-step*rate));
+  if(!drive&&Math.abs(b.speed)<.05)b.speed=0;
+  const dx=Math.sin(b.heading),dz=-Math.cos(b.heading);
+  const n=Math.ceil(Math.abs(b.speed)*step/3);
+  for(let k=0;k<n;k++){
+   const ds=b.speed*step/n,x=b.x+dx*ds,z=b.z+dz*ds;
+   if(!openSea(x,z)){
+    b.edge=Math.abs(x)>HALF_X-4||Math.abs(z)>HALF_Z-4;
+    b.blocked=b.anchored=true;b.speed=0;b.boost=false;
+    break;
+   }
+   b.x=x;b.z=z;b.trip+=Math.abs(ds);b.blocked=false;
+  }
+  if(b.blocked)break;
+ }
+ b.accelerating=fast&&!b.anchored&&drive>0;
+ b.power=mix(b.power,Math.min(1,Math.abs(b.speed)/10),1-Math.exp(-6*dt));
+ b.phase+=dt*(b.speed<0?-1:1)*(2+6*b.power);
+ b.rock=.044*Math.sin(p.time*1.91)+.019*Math.cos(p.time*2.89)-turn*.082*b.power;
+ b.heave=.046*Math.sin(p.time*2.06)+.022*Math.cos(p.time*3.2)+.012*b.power*Math.sin(b.phase);
+ excursions(b,dt);seatPlayer(p,b);
+ return false;
 }
 export function boatTick(p,dt,{turn=0,forward=0,brake=false,fast=false}={}){
  const b=p.boat,wasFinished=b.finished;
@@ -120,6 +167,7 @@ export function boatTick(p,dt,{turn=0,forward=0,brake=false,fast=false}={}){
  const input=Math.abs(forward)>.18?forward:0;
  if(brake)b.anchored=true;
  else if(input||fast)b.anchored=false;
+ if(b.sea)return sail(p,b,dt,turn,input,fast);
  if(b.finished&&!brake&&input*Math.cos(b.spin)<-.2)b.finished=false;
  const count=Math.ceil(dt*45),step=dt/count;
  for(let i=0;i<count&&!b.finished;i++){
@@ -383,6 +431,8 @@ export class BoatRig{
    const s=i?1:-1;
    o.rotation.set(0,s*(.46*Math.sin(b.phase)*b.power+(1-b.power)*(b.finished?1.54:1.31)),-s*(.08+.37*b.power*(1+Math.cos(b.phase))),'YXZ');
   }
+  // The open ocean is part of the translucent horizon pass.
+  this.foam.renderOrder=b.sea?101:1;
   trail(this,b,p.time);
  }
 }
