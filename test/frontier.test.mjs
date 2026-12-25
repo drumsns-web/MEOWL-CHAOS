@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../dist/vendor/three.module.min.js';
-import {airship,fitShip,advanceShip,setCourse,startHyper,dock,deckHeight,hyperSpeed} from '../dist/homestead.mjs';
+import {helmZ,airship,fitShip,advanceShip,setCourse,startHyper,dock,deckHeight,hyperSpeed} from '../dist/homestead.mjs';
 import {passageBays,armLengths,passageStep,aisleY,liftZ,mounts} from '../dist/skyguard.mjs';
-import {land,takeoff,HALF_X,HALF_Z,VALLEY_X,VALLEY_Z,frontier} from '../dist/valley.mjs';
-import {meadowTerrain} from '../dist/meadow.mjs';
+import {makeJapan} from '../dist/japan.mjs';
+import {DRY_LAND,selectJapan,place,Soar,land,takeoff,HALF_X,HALF_Z,VALLEY_X,VALLEY_Z,frontier} from '../dist/valley.mjs';
+import {putOnSkis,skiTick} from '../dist/ski.mjs';
+import {buildMeadow,meadowTerrain} from '../dist/meadow.mjs';
 import {terrainRings} from '../dist/terrain.mjs';
-import {farSpots} from '../dist/roam.mjs';
+import {Roam,farSpots} from '../dist/roam.mjs';
 import {AtlasView} from '../dist/atlas.mjs';
 
 test('one walkable exterior connects the actual lift, retractable doors and swivels on every craft',()=>{
@@ -103,6 +105,92 @@ test('all ships have small glazed portholes, solid walls, roofs and a clear view
    }
   }
  }
+});
+
+test('the pilot follows the bridge during refits and is only hidden in cockpit view',t=>{
+ const ship=airship(new T.Scene()),player=new T.Group(),actor=new T.Group();
+ player.add(actor);
+ const g=Object.assign(Object.create(Roam.prototype),{
+  nest:{estate:{ship}},bridge:{active(){}},player,actor,bag:{},p:{time:2},piloting:true,follow:{reset(){}}
+ });
+ const ui={};
+ t.after(()=>{delete globalThis.document});
+ globalThis.document={getElementById:()=>ui,body:{classList:{toggle(){}}}};
+ g.mountPilot(ship.bridge.frame);
+ for(const craft of ['rotor','owl','crystal','balloon']){
+  fitShip(ship,craft);
+  ship.root.position.set(100000,3800,-250000);ship.root.rotation.set(.05,1.2,.11);
+  g.shipView(true);assert.equal(player.visible,false);
+  g.shipView(false);assert.equal(player.visible,true);
+  const local=ship.root.worldToLocal(player.getWorldPosition(new T.Vector3()));
+  assert.ok(local.distanceTo(new T.Vector3(0,2.07,helmZ-.18))<1e-6);
+  g.posePilot(frame=>assert.ok(frame.pilot&&frame.seated&&!frame.flight),.2);
+ }
+});
+
+test('open water and shallows stay clear when woodland streams in and out',t=>{
+ // Stub the texture canvases only. Use the actual terrain, tile and collider paths.
+ t.after(()=>{delete globalThis.document});
+ globalThis.document={createElement(){
+  const canvas={};
+  canvas.getContext=()=>({canvas,createLinearGradient:()=>({addColorStop(){}}),fillRect(){},
+   createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){},
+   save(){},translate(){},scale(){},beginPath(){},ellipse(){},fill(){},restore(){}});
+  return canvas;
+ }};
+ const world=buildMeadow(true),z=46450;
+ const visit=(x,sea)=>{
+  world.tick(.016,{x,y:22,z,time:1});
+  let count=0;
+  for(let i=x-130;i<=x+130;i+=3)for(let j=z-130;j<=z+130;j+=3){
+   const h=world.groundAt(i,j);
+   // Probe whole patches, clear of the crowns of trees rooted on shore.
+   assert.equal(h<DRY_LAND,sea);
+   if(world.above(i,j)>h+.1)count++;
+  }
+  return count;
+ };
+ assert.equal(place(-113050,z),'中央の海');
+ assert.equal(visit(-113050,true),0);
+ assert.ok(visit(-125000,false)>0);
+ assert.equal(visit(-122900,true),0);
+ assert.equal(visit(-113050,true),0);
+});
+
+test('snow on low hills and winter slopes is skiable, but water, grass and roofs are not',()=>{
+ const p=new Soar();
+ function start(x,z,winter=false,offset=0){
+  p.reset();
+  Object.assign(p,{x,z,y:land(x,z)+.025+offset,grounded:true,winter});
+  return putOnSkis(p);
+ }
+ assert.ok(start(158,-182)&&p.y<100);
+ assert.equal(start(0,450),false);
+ assert.ok(start(0,450,true));
+ assert.equal(start(0,450,true,8),false);
+ assert.equal(start(-113050,46450,true),false);
+ const japan=makeJapan(true);
+ selectJapan(japan);
+ try{
+  assert.equal(start(216104,-358640),false);
+  assert.ok(start(216104,-358640,true)&&p.y<1900);
+  assert.equal(start(329643,-249426,true),false);
+  assert.ok(start(japan.fuji.x,japan.fuji.z));
+ }finally{selectJapan(null)}
+});
+
+test('a skier can land, start, jump and keep skiing on a remote snow range',()=>{
+ const p=new Soar(),x=40000,z=0;
+ Object.assign(p,{x,z,y:land(x,z)+5,grounded:false});
+ assert.equal(putOnSkis(p),false);
+ for(let i=0;i<180&&!p.grounded;i++)p.tick(1/60,{forward:1,turn:0,up:-1,fast:false});
+ assert.ok(p.grounded&&putOnSkis(p));
+ for(let i=0;i<200;i++){
+  assert.ok(skiTick(p,1/60,{forward:1,turn:0,jump:i===75}));
+  if(i===75)assert.equal(p.grounded,false);
+ }
+ assert.ok(p.grounded&&p.skis.trip>20);
+ assert.equal(p.y,land(p.x,p.z)+.025);
 });
 
 test('long-range map pins and collision probes agree throughout the extended fantasy world',()=>{

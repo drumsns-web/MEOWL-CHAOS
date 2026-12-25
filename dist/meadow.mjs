@@ -1,10 +1,10 @@
 import * as T from './vendor/three.module.min.js';
 import {noonSun,solarShader,solarTexture} from './orbit.mjs';
 import {terrainRings} from './terrain.mjs';
-import {japan,lowCloudBase,atPort,lowland,snowfield,summit} from './valley.mjs';
+import {DRY_LAND,hasSnow,coreSnow,hillSnow,peakSnow,japan,lowCloudBase,atPort,lowland,snowfield,summit} from './valley.mjs';
 import {nearLocal} from './locals.mjs';
 import {onRoad,roadMesh,roadGrade,bridgeTop} from './roads.mjs';
-import {CORE_X,CORE_Z,VALLEY_X as HALF_X,VALLEY_Z as HALF_Z,frontier,beyondValley,region,outerBlend,thermals,WATER_Y,seasons,land,bank,channel,slope,width,clamp,smooth,random,mix,clearing,nearby,villageAt,villages,orchard,roof,visitRoute} from './valley.mjs';
+import {CORE_X,CORE_Z,VALLEY_X as HALF_X,VALLEY_Z as HALF_Z,frontier,beyondValley,region,thermals,WATER_Y,seasons,land,bank,channel,slope,width,clamp,smooth,random,mix,clearing,nearby,villageAt,villages,orchard,roof,visitRoute} from './valley.mjs';
 
 function canvas(w,h){
   const el=document.createElement('canvas');
@@ -142,9 +142,8 @@ function openCountry(scene,soft,grid,material){
         if(area===6)c.lerp(ochre,.60*f);
         if(area===8)c.lerp(bloom,.42*f*swath);
       }
-      const frost=70+95*outerBlend(a,b)-42*smooth((-b-1000)/1400)*smooth((-a-900)/1500);
       const apron=smooth((snowfield.height(a,b)+90)/115);
-      c.lerp(snow,smooth((y-frost+22)/29)*(1-apron));
+      c.lerp(snow,hillSnow(a,b,y,apron));
       const belt=apron*smooth((y-65)/265);
       if(belt)c.lerp(pine,belt);
       const shore=bank(a,b);
@@ -304,22 +303,23 @@ export function snowMountain(scene){
   const normal=geo.attributes.normal,colors=new T.BufferAttribute(new Float32Array(pos.count*3),3);
   const rock=new T.Color(0x747699),ice=new T.Color(0x8ec2e8),snow=new T.Color(0xe7f6ff);
   const foothill=new T.Color(0x77ab65),pine=new T.Color(0x427d70),c=new T.Color();
-  for(let i=0;i<pos.count;i++){
+  function paint(winter){
+   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),z=pos.getZ(i),y=pos.getY(i);
     // Snow follows irregular gullies rather than regularly spaced stripes.
-    const ridge=x+260*Math.sin(.0028*z)+.22*z;
-    const fluting=Math.sin(.0041*ridge+.72*Math.sin(.007*z))+.52*Math.cos(.0036*z-.0013*x);
-    const shelves=fluting+.36*Math.sin(.011*ridge+.006*y);
-    const frost=smooth((y-1500)/1800+normal.getY(i)*.31+.09*shelves);
-    const soft=smooth((normal.getY(i)-.34)*1.56+.19*shelves);
+    const {frost,soft}=peakSnow(x,z,y,normal.getY(i),winter);
     c.copy(foothill).lerp(pine,smooth((y-50)/225)).lerp(rock,smooth((y-470)/1390)).lerp(ice,frost*.78).lerp(snow,frost*soft);
     colors.setXYZ(i,c.r,c.g,c.b);
     // Match the unlit grass at the seam, then gradually restore sunlight.
     geo.attributes.uv.setXY(i,0,smooth((y-460)/480));
+   }
+   colors.needsUpdate=true;
   }
+  paint(false);
   geo.setAttribute('color',colors);
   const peak=alpineSurface(scene,geo,true);
   peak.renderOrder=101;peak.name='雪羽の峰';
+  peak.userData.paintSnow=paint;
   return peak;
 }
 function alpineSurface(scene,geo,solid=false){
@@ -423,8 +423,8 @@ function valleyFloor(scene,soft,ground){
   },'空の大地',(mesh,step)=>{
     mesh.renderOrder=100.45;
     if(!soft)valleyHaze(mesh.material,true);
-  },(c,x,z,h)=>{
-    if(h>=0&&h<.5||h>2400)return;
+  },(c,x,z,h,winter)=>{
+    if(h>=0&&h<DRY_LAND||h>2400||winter&&h>95)return;
     const t=.5+.24*Math.sin(.0012*x+.0004*z)+.26*Math.cos(.0015*z-.0002*x+Math.sin(.0021*x));
     c.lerp(pine,.31*smooth(1-2*t)).lerp(meadow,.36*smooth(2*t-.4));
     if(h>=0&&h<19)c.lerp(sand,.78*smooth(1-h/19)*smooth((beyondValley(x,z)-39000)/30000));
@@ -459,7 +459,7 @@ function valleyFloor(scene,soft,ground){
     base[i]=255*clamp(patch+y*.003,0,1);
     base[i+1]=128+clamp(light,-.31,.26)*220;
     base[i+2]=255*smooth(((Math.abs(z-channels[a])*norm[a]-halfWidth[a])-.35)/3.3);
-    base[i+3]=255*smooth((y-40)/27);
+    base[i+3]=255*coreSnow(y);
   }
   const time={value:0},weather={value:new T.Vector2()};
   if(!soft)material.onBeforeCompile=s=>{
@@ -474,6 +474,7 @@ function valleyFloor(scene,soft,ground){
     bedLight(s,time);
   };
   function paint(s,trees){
+    mountain.userData.paintSnow(s===seasons[3]);
     const lo=rgb(s.low),hi=rgb(s.high),sand=s===seasons[3]?[198,218,225]:[255,229,160];
     const pic=c.createImageData(w,h),v=pic.data,rnd=random(132);
     const bed=[46,153,178],shallows=[191,222,180];
@@ -963,6 +964,8 @@ function woodland(scene,soft,groundAt){
   function tree(x,z,size,kind,extra=null,planted=false){
     if(onRoad(x,z,size*.42+1.5))return;
     const y=groundAt(x,z);
+    // Reject sea and shallows before adding either meshes or colliders.
+    if(y<DRY_LAND)return;
     // Thin the forest gradually as the hills rise. The trees and their
     // collision volumes share the same elevation and deterministic cutoff.
     const alpine=extra&&snowfield.height(x,z)>0;
@@ -1499,9 +1502,9 @@ function details(scene,soft,groundAt){
         for(let i=0;i<n;i++){
           const a=tufts[i],x=p.x+wrap(a.x-p.x,31),z=p.z+wrap(a.z-p.z,31);
           if(!a.ready||Math.abs(x-a.x)>.1||Math.abs(z-a.z)>.1){
-            a.ready=true;a.x=x;a.z=z;a.y=groundAt(x,z);a.path=onRoad(x,z);
+            a.ready=true;a.x=x;a.z=z;a.y=groundAt(x,z);a.bare=onRoad(x,z)||hasSnow(x,z,a.y);
           }
-          const l=i*9,h=!a.path&&a.y>.25&&clearing(x,z)>2.2&&!nearby(x,z,15)?a.h:0;
+          const l=i*9,h=!a.bare&&a.y>=DRY_LAND&&clearing(x,z)>2.2&&!nearby(x,z,15)?a.h:0;
           const sw=(.45+Math.sin(a.phase+t*3+x*.3+z*.21)*.36)*h*gust;
           pts[l]=x-a.w;pts[l+1]=a.y-.16;pts[l+2]=z-.11;
           pts[l+3]=x+a.w;pts[l+4]=a.y-.16;pts[l+5]=z+.11;

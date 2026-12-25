@@ -14,7 +14,7 @@ import {Cockpit,distantBolt,rearView} from '../dist/cockpit.mjs';
 import {takeoff,HALF_X,HALF_Z,MAX_ALT,Soar,seasons,ports,land} from '../dist/valley.mjs';
 import {meadowTerrain,snowMountain,alpineView,alpineVista} from '../dist/meadow.mjs';
 import {fanCenters,fanHeight} from '../dist/airframes.mjs';
-import {summit,snowfield} from '../dist/valley.mjs';
+import {summit,snowfield,hasSnow} from '../dist/valley.mjs';
 import {putOnSkis,takeOffSkis,skiTick,SkiRig} from '../dist/ski.mjs';
 import {Barrier,protectedByShip} from '../dist/barrier.mjs';
 import {MIAOWL_SCALE} from '../dist/physics.mjs';
@@ -406,9 +406,11 @@ test('the marked south run stays in contact at both frame rates and ends at the 
    skiTick(p,1/hz,{forward:1,turn:0,fast});
    assert.ok(Math.abs(p.y-.025-land(p.x,p.z))<1e-6);
   }
-  assert.ok(!p.skis&&p.grounded&&p.y>2397&&p.y<2400.03);
-  assert.ok(Math.abs(p.distance-8376)<3);
-  assert.ok(Math.abs(p.time-(fast?245:313))<2);
+  assert.ok(!p.skis&&p.grounded&&p.y<2400);
+  assert.ok(!hasSnow(p.x,p.z,land(p.x,p.z)));
+  assert.ok(hasSnow(p.x,p.z-1,land(p.x,p.z-1)));
+  assert.ok(Math.abs(p.distance-9076)<3);
+  assert.ok(Math.abs(p.time-(fast?264:338))<2);
  }
 });
 test('the camera preserves breathing room without crossing the cabin or snapping back',()=>{

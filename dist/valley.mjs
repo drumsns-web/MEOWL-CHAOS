@@ -9,6 +9,8 @@ export let japan=null;
 export function selectJapan(map){japan=map}
 export const beyondValley=(x,z)=>Math.max(Math.abs(x)-VALLEY_X,Math.abs(z)-VALLEY_Z);
 export const MAX_ALT=100000, WATER_Y=.04;
+// The distant terrain renderer colours the first half metre as shallows.
+export const DRY_LAND=.5;
 // Heights in metres above sea level. The lower and middle decks sit in
 // the JMA temperate cloud bands (Sendai Observatory, kumo_ws.pdf p. 5).
 export const lowCloudBase=1100,lowCloudTop=1900;
@@ -310,6 +312,46 @@ export function frontier(x,z){
  return mix(8,shore*Math.max(1,hills+Math.max(mountains,rim)),smooth((d-1200)/11200));
 }
 
+// The original snow mesh overlaps the outer ranges near the valley edge.
+// Landing, ski contact and the rendered surface all use the higher of the two.
+export function mountainHeight(x,z){
+  const h=snowfield.height(x,z);
+  return !japan&&beyondValley(x,z)>=1200?Math.max(h,frontier(x,z)):h;
+}
+
+// Surface cover is shared by the terrain colours and ski contact.
+export const coreSnow=h=>smooth((h-40)/27);
+export function hillSnow(x,z,h,apron){
+  const frost=70+95*outerBlend(x,z)-42*smooth((-z-1000)/1400)*smooth((-x-900)/1500);
+  return smooth((h-frost+22)/29)*(1-apron);
+}
+export const rangeSnow=(h,winter)=>winter?smooth((h-95)/310):smooth((h-2090)/880);
+export function peakSnow(x,z,h,ny,winter){
+  const ridge=x+260*Math.sin(.0028*z)+.22*z;
+  const fluting=Math.sin(.0041*ridge+.72*Math.sin(.007*z))+.52*Math.cos(.0036*z-.0013*x);
+  const shelves=fluting+.36*Math.sin(.011*ridge+.006*h);
+  const frost=smooth((h-1500)/1800+ny*.31+.09*shelves);
+  return {frost:winter?Math.max(frost,rangeSnow(h,true)):frost,soft:smooth((ny-.34)*1.56+.19*shelves)};
+}
+export function hasSnow(x,z,h,winter=false){
+  if(h<DRY_LAND)return false;
+  // Ice and snow can carry skis on a rocky face. In a meadow the
+  // grass/snow mix must be predominantly white.
+  if(japan)return japan.snowCover(x,z,h,winter)>=.18;
+  const peak=snowfield.height(x,z);
+  if(peak>0&&peak>=h-.01){
+    const dx=(snowfield.height(x+1,z)-snowfield.height(x-1,z))*.5;
+    const dz=(snowfield.height(x,z+1)-snowfield.height(x,z-1))*.5;
+    return peakSnow(x,z,h,1/Math.hypot(1,dx,dz),winter).frost>=.18;
+  }
+  if(beyondValley(x,z)>=1200)return rangeSnow(h,winter)>=.18;
+  // The river bed is submerged. An elevated surface over its projected
+  // course is still dry, regardless of its distance to the centreline.
+  if(winter)return true;
+  return (Math.abs(x)<=CORE_X+208&&Math.abs(z)<=CORE_Z+220?
+    coreSnow(h):hillSnow(x,z,h,smooth((peak+90)/115)))>=.5;
+}
+
 export function lowland(x,z,relief=1){
   const d=beyondValley(x,z);
   if(d>=1200)return frontier(x,z);
@@ -380,7 +422,7 @@ export function place(x,z){
   if(beyondValley(x,z)>1200){
     const region=(z< -180000?'北':z>180000?'南':'')+(x< -180000?'西':x>180000?'東':'');
     const h=frontier(x,z);
-    return (region||'中央')+(h===0?'の海':h<65?'の水辺':h>2200?'の連峰':h>510?'の高地':'の丘陵');
+    return (region||'中央')+(h<DRY_LAND?'の海':h<65?'の水辺':h>2200?'の連峰':h>510?'の高地':'の丘陵');
   }
   const h=nearby(x,z,14);if(h)return h.name;
   const village=villageAt(x,z);if(village)return village.name;
@@ -700,7 +742,7 @@ export class Soar{
     // A deliberate descent follows the local snow slope. Bleed forward
     // speed over the last metres instead of requiring a vertical stop.
     const descending=up<0&&!this.grounded&&!this.diving&&!j.jumping;
-    const slopeFrom=descending||this.grounded?snowfield.height(this.x,this.z):-Infinity;
+    const slopeFrom=descending||this.grounded?mountainHeight(this.x,this.z):-Infinity;
     if(descending&&slopeFrom>0&&this.y-slopeFrom<18&&!this.onAirship?.(this.x,this.z)){
       const walk=fast?7.8:4.1;
       speed=mix(clamp(speed,-walk,walk),speed,smooth((this.y-slopeFrom-2)/16));
@@ -722,7 +764,7 @@ export class Soar{
     const travelled=Math.hypot(x-this.x,z-this.z);
     this.groundSpeed=dt?travelled/dt:0;
     // A continuous steep slope is walkable. A drop from a deck is not.
-    const slopeTo=slopeFrom>0?snowfield.height(x,z):-Infinity;
+    const slopeTo=slopeFrom>0?mountainHeight(x,z):-Infinity;
     const onSlope=slopeTo>0&&Math.abs(this.y-slopeFrom)<.08&&Math.abs(this.ground(x,z)-slopeTo)<.05;
     if(this.grounded&&!onSlope&&(this.onAirship?.(this.x,this.z)||this.onRoof?.(this.x,this.z)&&this.y-this.ground(x,z)>1.25||this.y>260)&&this.y-this.ground(x,z)>(this.onAirship?.(x,z)?.4:.15)){
       this.grounded=false;this.rise=0;
@@ -776,7 +818,7 @@ export class Soar{
       const surface=this.surface(ax,az);
       // Keep obstacle avoidance for trees, roofs and ships, while allowing
       // contact with the snow even when the slope rises into the flight path.
-      if(snowLanding&&Math.abs(surface-snowfield.height(ax,az))<.05)continue;
+      if(snowLanding&&Math.abs(surface-mountainHeight(ax,az))<.05)continue;
       // In manual flight near a roof the side collision already stops the
       // bird. Do not pull it up to the tip of a nearby mast.
       if(!q&&this.onRoof?.(ax,az)&&surface>top+.4)continue;

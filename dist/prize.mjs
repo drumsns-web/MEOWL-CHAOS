@@ -169,7 +169,7 @@ export class PrizeFlight{
   unit.pilot.visible=unit.mate.root.visible=false;
   unit.root.visible=true;unit.root.position.copy(pos);unit.root.rotation.set(0,-yaw,0);
   unit.doors.forEach(d=>d.visible=false);
-  g.player.visible=false;g.shadow.visible=false;
+  g.mountPilot(unit.root,-1.46,1.78,1.02);g.shadow.visible=false;
   g.p.pullUp();g.p.clearPerch();g.p.jump.reset();
   Object.assign(g.p,{guide:null,grounded:true,floating:false,autoClimb:false,cruise:false,diving:false,rise:0});
   for(const f of e.flock){
@@ -187,7 +187,7 @@ export class PrizeFlight{
   g.toast(!saved?'この回だけ所有できます。端末に保存できませんでした':own?'ミャウルの帆で出航！　ミントが元の船を操縦します':'警察本部へ向けて出航！',2.5);
  }
  view(outside){
-  this.outside=outside;
+  this.outside=outside;this.g.player.visible=outside;
   const f=this.g.follow;
   f.airship=true;f.cockpit=!outside;f.onFoot=false;
   f.center();f.snap=false;f.yaw=0;f.pitch=0;f.manual=false;f.stick.reset();
@@ -211,7 +211,7 @@ export class PrizeFlight{
   this.active=false;this.unit.root.visible=false;
   if(this.base)this.base.visible=false;
   for(const f of e.flock){e.scene.add(f.root);f.root.visible=f.pose=f.following=false}
-  a.hold=true;a.v=a.speed=a.groundSpeed=0;g.player.visible=true;
+  a.hold=true;a.v=a.speed=a.groundSpeed=0;g.world.scene.add(g.player);g.player.visible=true;
   $('prizeHud').hidden=true;document.body.classList.remove('prizeFlying');
   g.follow.airship=g.follow.cockpit=false;
   g.follow.center();g.follow.snap=true;showControls(true);
@@ -253,6 +253,7 @@ export class PrizeFlight{
   g.animals.tick(p,dt,true);g.sound.tick(p,gust,g.nest,g.animals.kites,follow.viewYaw);
   const portrait=camera.aspect<.85;
   if(this.outside){
+   g.posePilot(ctrl.animate,this.turn,false);
    const arm=portrait?92:56,angle=-yaw+Math.PI+follow.viewYaw;
    const pitch=clamp(.22+follow.pitch,-.6,1.35);
    const center=pos.clone().add(v(16*Math.cos(yaw),5,16*Math.sin(yaw)));

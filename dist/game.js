@@ -278,7 +278,7 @@ function animateMiaowl(frame){
  flip.pose(model,chosen==='anime'?.79:1.05);
  if(flip.running)frame={...frame,flight:1,glide:.48+.45*flip.tuck,dive:0};
  // Keep held fish and the animated foot joints independent of camera choice.
- model.visible=frame.menu||!follow.firstPerson;
+ model.visible=frame.pilot||frame.menu||!follow.firstPerson;
  if(chosen==='anime'&&anime)anime.pose(frame);
  else {pose(miaowl,frame);pose(wings,frame)}
 }

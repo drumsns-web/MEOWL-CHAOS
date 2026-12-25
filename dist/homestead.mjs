@@ -3,6 +3,7 @@ import {airframes,validCraft} from './market.mjs';
 import {bridgeTop} from './roads.mjs';
 import {boatSeat,pierFloor,pier} from './boat.mjs';
 import {skiPair} from './ski.mjs';
+import {hasSnow} from './valley.mjs';
 import {Barrier,protectedByShip,insideVeil,containCompanion} from './barrier.mjs';
 import {equipment,cabinDecor,discardRig,fanCenters,fanHeight,cherry,coachwork,cabinTop,canopy,canopyPoint,jetMount} from './airframes.mjs';
 import * as T from './vendor/three.module.min.js';
@@ -1413,7 +1414,7 @@ function travelWith(f,p,world,dt,ship,enclosed,flock){
  const floor=floorY(world,{x,z});
  const above=world.above(x,z);
  const water=bank(x,z)<0&&floor<=.04;
- const onSnow=skiing&&floor>2200;
+ const onSnow=skiing&&above<=floor+.44&&Math.abs(floor-world.groundAt(x,z))<.1&&hasSnow(x,z,floor,p.winter);
  const rest=!!(p.perch&&p.grounded)||(walk||swim||onSnow)&&above<=floor+.44;
  let y=water?-.27+.047*Math.sin(a*3):floor+.025;
  if(onSnow){
@@ -2662,7 +2663,7 @@ export class Homestead{
    }
    if(rest&&!near&&!p.boat&&!p.skis&&!p.perch&&!p.floating&&root.position.y>floorY(world,root.position)+.12)rest=false;
    const dream=rest&&night&&near&&!this.supper&&resident;
-   f.fold=p.boat?pose.seated:p.skis?1:rest||quiet?Math.min(1,(f.fold||0)+dt*5.5):0;
+   f.fold=p.boat?pose.seated:p.skis&&f.boards?.visible?1:rest||quiet?Math.min(1,(f.fold||0)+dt*5.5):0;
    if(!rest&&!quiet&&range<25&&Math.floor((phase-Math.PI/2)/TAU)>Math.floor((phase-rate*dt-Math.PI/2)/TAU)){
     if(glide<.95)sfx?.play('wing',.13*(1-glide)*(1-range/25)**1.45,1.19-.07*i,.8*side,.08,'friend'+i);
    }

@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {DRY_LAND,rangeSnow} from './valley.mjs';
 const R=6371000;
 const mix=(a,b,t)=>a+(b-a)*t;
 const ease=x=>x<0?0:x>1?1:x*x*(3-2*x);
@@ -7,6 +8,7 @@ const ease=x=>x<0?0:x>1?1:x*x*(3-2*x);
 export function terrainRings(scene,soft,surface,height,name,prepare,paint){
  const N=soft?12:26,side=2*N+1;
  const layers=[];
+ let winter=false;
  const ocean=new T.Color(0x237fae),shoal=new T.Color(0x64cbe1),low=new T.Color(0xaacf75);
  const forest=new T.Color(0x438663),hills=new T.Color(0x477979),rock=new T.Color(0x737d91);
  const snow=new T.Color(0xf1faff),tint=new T.Color();
@@ -34,9 +36,9 @@ export function terrainRings(scene,soft,surface,height,name,prepare,paint){
   const {geo,mesh,step,color}=layer;
   const ox=Math.round(cx/(2*step))*2*step,oz=Math.round(cz/(2*step))*2*step;
   const dx=inner?(inner.x-ox)/step:0,dz=inner?(inner.z-oz)/step:0;
-  const same=layer.x===ox&&layer.z===oz;
+  const same=layer.x===ox&&layer.z===oz&&layer.winter===winter;
   if(same&&layer.dx===dx&&layer.dz===dz)return;
-  Object.assign(layer,{x:ox,z:oz,dx,dz});
+  Object.assign(layer,{x:ox,z:oz,dx,dz,winter});
   mesh.position.set(ox,0,oz);
   const {position:pos,uv,aerial}=geo.attributes,idx=geo.index.array;
   let count=0;
@@ -53,14 +55,14 @@ export function terrainRings(scene,soft,surface,height,name,prepare,paint){
     const sx=(x&1)*step,sz=(z&1)*step;
     h=mix(h,(height(a-sx,b+sz)+height(a+sx,b-sz))*.5,ease((r/N-.73)/.27));
    }
-   if(h>=0&&h<.5){
+   if(h>=0&&h<DRY_LAND){
     const waves=.5+.25*Math.sin(.00049*a+.00081*b)+.25*Math.cos(.0014*b-.00037*a);
     tint.copy(ocean).lerp(shoal,.12+.17*waves);
    }else{
     tint.copy(low).lerp(forest,ease(h/470)).lerp(hills,ease((h-450)/970))
-     .lerp(rock,ease((h-1340)/950)).lerp(snow,ease((h-2300)/680));
+     .lerp(rock,ease((h-1340)/950)).lerp(snow,rangeSnow(h,winter));
    }
-   if(paint)paint(tint,a,b,h);
+   if(paint)paint(tint,a,b,h,winter);
    color.setXYZ(k,tint.r,tint.g,tint.b);
    const dist=Math.hypot(a-cx,b-cz);
    pos.setXYZ(k,x*step,h-Math.max(0,dist-12000)**2/(2*R),z*step);
@@ -75,6 +77,7 @@ export function terrainRings(scene,soft,surface,height,name,prepare,paint){
   return true;
  }
  return p=>{
+  winter=scene.userData.paint===3;
   let inner=null;
   let changed=false;
   for(const layer of layers){

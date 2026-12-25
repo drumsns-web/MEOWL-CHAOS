@@ -207,7 +207,9 @@ export function flightImagery(urban,country,scenery){
     vec3 light=clamp(outgoingLight/max(diffuseColor.rgb,vec3(.0001)),vec3(.22),vec3(1.32));
     vec3 ortho=photo*light*1.14+vec3(.014,.024,.033);
     ortho=mix(ortho,vec3(.48,.66,.84),.52*smoothstep(3200.,17600.,length(vViewPosition)));
-    outgoingLight=mix(outgoingLight,ortho,opacity*.94);
+    // Preserve snow on mountain faces when a snow-free aerial tile loads.
+    float snowMask=smoothstep(.38,.91,diffuseColor.b)*dry;
+    outgoingLight=mix(outgoingLight,ortho,opacity*(.94-.77*snowMask));
     // The same projected mask steers traffic and keeps reflections
     // within mapped shorelines. Wave crests travel in two directions.
     vec4 hydro=photoTile(tileUV*4.,surfaceMap,surfaceMarks);

@@ -110,7 +110,7 @@ export function makeJapan(showObjects=true){
   if(dist>120000**2)return '海上';
   return near.pref+' '+near.name+(height(x,z)>.3?'付近':'沖');
  }
- const {chart,render:renderChart,tint}=aerialJapan(height,cities,sites.filter(s=>!s.landmark));
+ const {chart,render:renderChart,tint,snowCover}=aerialJapan(height,cities,sites.filter(s=>!s.landmark));
 
  const urban=urbanJapan(projectJapan,height,lighthouse,places),towns3D=districts(sites,height,urban,places);
  let country;
@@ -133,7 +133,7 @@ export function makeJapan(showObjects=true){
   return roof>y+(walking?.32:.08)&&roof>height(x,z)+.05;
  }
  const bridgeCeiling=(x,z)=>scenery.visible?places.ceiling(x,z):-Infinity;
- return {scenery,height,footing,blocks,bridgeCeiling,place,sites,seats,castles:places.castles,sights:[lighthouse,...places.sights],airports:fields,chart,renderChart,tint,fuji,towns3D,urban,above,flightFloor,
+ return {scenery,height,footing,blocks,bridgeCeiling,place,sites,seats,castles:places.castles,sights:[lighthouse,...places.sights],airports:fields,chart,renderChart,tint,snowCover,fuji,towns3D,urban,above,flightFloor,
   build(scene,soft,surface){
    scene.add(scenery);
    country=soft?null:countryside(scenery,height,projectJapan,urban,places);

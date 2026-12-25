@@ -108,8 +108,16 @@ export function aerialJapan(height,towns,sites){
  const urban=settlements(towns,sites);
  // Distant 3D scenery shares the atlas colours, lightened for the game's
  // directional lighting. Keep the same colour across terrain ring seams.
- function tint(color,x,z,y){
-  const mottling=noise(x/1900,z/1900)*.18+noise(x/330,z/330)*.09;
+ const mottled=(x,z)=>noise(x/1900,z/1900)*.18+noise(x/330,z/330)*.09;
+ function snowCover(x,z,y,winter=false,mottling=mottled(x,z)){
+  // Stylised seasonal cover. Northern slopes keep snow lower down.
+  const high=smooth((y-2140)/740+mottling*2);
+  if(!winter)return high;
+  const north=smooth((100000-z)/1020000);
+  return Math.max(high,smooth((y-mix(855,75,north))/365+mottling*1.3));
+ }
+ function tint(color,x,z,y,winter){
+  const mottling=mottled(x,z);
   if(y<.5){
    const ripple=noise(x/13000,z/17000)*.16+mottling*.27;
    color.setRGB(.013,.103+ripple*.31,.192+ripple*.51);
@@ -117,7 +125,7 @@ export function aerialJapan(height,towns,sites){
   }
   const meadow=1-smooth((y-32)/385+mottling*2);
   const city=y<1100?smooth(urban(x,z)+mottling)*(1-smooth((y-470)/630)):0;
-  const stone=smooth((y-1290)/1030+mottling),snow=smooth((y-2270)/660+mottling*2);
+  const stone=smooth((y-1290)/1030+mottling),snow=snowCover(x,z,y,winter,mottling);
   color.setRGB(mix(mix(.038+meadow*.146+stone*.16+mottling*.22,.31,city),.86,snow),
     mix(mix(.136+meadow*.157+stone*.067+mottling*.44,.319,city),.925,snow),
     mix(mix(.076+meadow*.028+stone*.117+mottling*.17,.307,city),1,snow));
@@ -196,5 +204,5 @@ export function aerialJapan(height,towns,sites){
   const steps=render(...args);
   while(!steps.next().done){}
  }
- return {chart,render,tint};
+ return {chart,render,tint,snowCover};
 }

@@ -1,13 +1,24 @@
 import * as T from './vendor/three.module.min.js';
-import {snowfield,summit,HALF_X,HALF_Z,clamp,mix} from './valley.mjs';
+import {land,hasSnow,summit,HALF_X,HALF_Z,WATER_Y,clamp,mix} from './valley.mjs';
 
-export const snowLine=2400;
-const height=snowfield.height;
+// Only terrain can carry snow. Decks, roofs and the river are separate
+// contact surfaces. Use the same interpolated mesh as the walking player.
 export function onSnow(p){
-  return p.grounded&&!p.perch&&!p.floating&&p.y>=snowLine&&Math.abs(p.y-height(p.x,p.z)-.025)<.12;
+  if(!p.grounded||p.perch||p.floating||p.boat||p.onAirship?.(p.x,p.z)||p.onRoof?.(p.x,p.z))return false;
+  const h=(p.terrain||land)(p.x,p.z);
+  return Math.abs(p.y-h-.025)<.12&&hasSnow(p.x,p.z,h,p.winter);
+}
+export function approachingGrass(p){
+  const s=p.skis;
+  if(!p.grounded||p.speed<3||s.nextProbe>p.time)return false;
+  s.nextProbe=p.time+.4;
+  const x=p.x+3*p.speed*Math.sin(p.heading),z=p.z-3*p.speed*Math.cos(p.heading);
+  if(hasSnow(x,z,(p.terrain||land)(x,z),p.winter))return false;
+  s.nextProbe=p.time+8;
+  return true;
 }
 function grade(p){
-  const {x,z}=p;
+  const {x,z,terrain:height=land}=p;
   return {x:(height(x+1,z)-height(x-1,z))*.5,z:(height(x,z+1)-height(x,z-1))*.5};
 }
 export function putOnSkis(p){
@@ -27,7 +38,7 @@ export function takeOffSkis(p){
   if(p.grounded)p.rise=0;
 }
 export function skiTick(p,dt,{forward,turn,fast,brake,jump}){
-  const s=p.skis,initial=p.y;
+  const s=p.skis,initial=p.y,height=p.terrain||land;
   const steps=Math.max(1,Math.ceil(dt*60)),t=dt/steps;
   p.arrived=p.edge=p.groundLanded=p.leafImpact=false;p.waterImpact=0;
   p.time+=dt;
@@ -58,17 +69,18 @@ export function skiTick(p,dt,{forward,turn,fast,brake,jump}){
     }
     const x=p.x+dx*p.speed*t,z=p.z+dz*p.speed*t;
     p.edge=Math.abs(x)>HALF_X||Math.abs(z)>HALF_Z;
-    if(p.edge||p.blocked(x,z,p.grounded)){
+    if(p.edge||p.blocked(x,z,p.grounded)||p.grounded&&p.terrain&&p.ground(x,z)>height(x,z)+.1){
       s.parked=true;s.speed=p.speed=0;
     }else {p.x=x;p.z=z}
-    const floor=height(p.x,p.z)+.025;
-    if(p.grounded)p.y=floor;
+    const h=height(p.x,p.z),water=h<=WATER_Y,floor=water?WATER_Y:h+.025;
+    if(p.grounded&&water)p.touchDown(floor,true);
+    else if(p.grounded)p.y=floor;
     else {
       p.y+=p.rise*t-4.905*t*t;p.rise-=9.81*t;
       s.pitch=mix(s.pitch,Math.atan2(p.rise,Math.max(9,p.speed)),1-Math.exp(-5*t));
       s.roll*=Math.exp(-t*5);
       if(p.y<=floor){
-        p.touchDown(floor,false);
+        p.touchDown(floor,water);
         s.pitch=pitch;s.roll=roll;
       }
     }
@@ -145,6 +157,7 @@ function snowDetail(root){
   const blue=sheet(root,225,0xaccce4),white=sheet(root,225,0xf8fcff);
   let cx,cz;
   return p=>{
+    const height=p.terrain||land;
     const x=Math.floor(p.x/4),z=Math.floor(p.z/4);
     if(cx!==x||cz!==z){
       cx=x;cz=z;
@@ -152,7 +165,7 @@ function snowDetail(root){
       for(let j=z-7;j<=z+7;j++)for(let i=x-7;i<=x+7;i++){
         const seed=i+j*72341;
         const u=(i+random(seed))*4,v=(j+random(seed+23))*4;
-        const w=.12+random(seed+11)*.65;
+        const w=hasSnow(u,v,height(u,v),p.winter) ? .12+random(seed+11)*.65 : 0;
         const point=(pos,k,dx,dz)=>pos.setXYZ(k,u+dx,height(u+dx,v+dz)+.023,v+dz);
         point(blue,n,-w,0);point(blue,n+1,.65*w,.09);point(blue,n+2,0,.12*w);
         point(white,n,-w,0);point(white,n+1,.65*w,.09);point(white,n+2,0,-.16*w);
@@ -166,7 +179,7 @@ function snowDetail(root){
 // in this pair's own orientation, including while the others turn or coast.
 const flecks=36;
 function spray(pos,index,e,speed,p){
-  const base=index*flecks*6;
+  const base=index*flecks*6,height=p.terrain||land;
   if(speed<.45||p.skis.parked){
     pos.array.fill(0,base*3,(base+flecks*6)*3);
     return;
@@ -202,7 +215,7 @@ export class SkiRig{
     tracks.frustumCulled=false;this.root.add(tracks);
   }
   update(p,flock=[],firstPerson=false){
-    const s=p.skis;
+    const s=p.skis,height=p.terrain||land;
     this.root.visible=!!s;
     if(!s)return;
     for(const binding of this.bindings)binding.visible=!firstPerson;
@@ -211,12 +224,13 @@ export class SkiRig{
     this.detail(p);
     // A few nearby pairs of flags show the fall line without a race or timer.
     const segment=Math.floor((p.z-summit.z)/62);
-    if(this.segment!==segment){
-      this.segment=segment;
+    const marked=Math.abs(p.x-summit.x)<350&&Math.abs(p.z-summit.z)<8320;
+    if(this.segment!==segment||this.marked!==marked||this.winter!==p.winter){
+      this.segment=segment;this.marked=marked;this.winter=p.winter;
       this.flags.forEach((pole,i)=>{
         const k=segment-2+(i>>1),side=i%2?1:-1;
         const x=summit.x+side*7.5,z=summit.z+32+k*62,y=height(x,z);
-        pole.visible=k>=1&&y>=snowLine;
+        pole.visible=marked&&k>=1&&hasSnow(x,z,y,p.winter);
         if(pole.visible)pole.position.set(x,y,z);
       });
     }

@@ -9,20 +9,20 @@ import {villages,landmarks,summit,land,region,villageAt,takeoff,nearby,roof} fro
 import {meetingSpot} from './locals.mjs';
 import {Nest} from './nest.mjs';
 import {protectedByShip} from './barrier.mjs';
-import {SkiRig,onSnow,putOnSkis,takeOffSkis,skiTick,snowLine} from './ski.mjs';
+import {SkiRig,onSnow,putOnSkis,takeOffSkis,skiTick,approachingGrass} from './ski.mjs';
 import {BoatRig,boatState,board,boatSeat,turnBoat,canLaunch,disembark,boatTick,pier,pierFloor,pierBlocked,stops,remaining} from './boat.mjs';
 import {SkyGuard} from './skyguard.mjs';
 import {GroundPatrol} from './patrol.mjs';
 import {PrizeFlight} from './prize.mjs';
 import {Rescue} from './rescue.mjs';
 import {JetAudio} from './jets.mjs';
-import {chartFlight,toggleSpeedLock,soundSpeed,dock,NestRoom,ignitionDelay,deckHeight,weatherNames,aboard,mapPoint,fieldLanding,setCourse,shipHit,deckSpot,canPlaceOnDeck,deckLanding,ridgeBlocksShip,projectHull,hyperAltitude,hyperActive,startHyper,stopHyper,pickupRange,callShip,shipArrivalSeconds} from './homestead.mjs';
+import {helmZ,chartFlight,toggleSpeedLock,soundSpeed,dock,NestRoom,ignitionDelay,deckHeight,weatherNames,aboard,mapPoint,fieldLanding,setCourse,shipHit,deckSpot,canPlaceOnDeck,deckLanding,ridgeBlocksShip,projectHull,hyperAltitude,hyperActive,startHyper,stopHyper,pickupRange,callShip,shipArrivalSeconds} from './homestead.mjs';
 import {Cockpit} from './cockpit.mjs';
 import {showControls,keyName,inputName,japanObjects,setJapanObjects} from './bindings.mjs';
 import {posePitch,MIAOWL_SCALE} from './physics.mjs';
 import * as T from './vendor/three.module.min.js';
 import {destinationMatch} from './japan.mjs';
-import {japan,VALLEY_X,beyondValley,Soar,homes,hostName,visitRoute,thermals,SHOALS,drift,channel,bank,width,slope,shoal,clamp,mix,place,seasons,closestShoal,WATER_Y,HALF_X,HALF_Z} from './valley.mjs';
+import {DRY_LAND,japan,VALLEY_X,beyondValley,Soar,homes,hostName,visitRoute,thermals,SHOALS,drift,channel,bank,width,slope,shoal,clamp,mix,place,seasons,closestShoal,WATER_Y,HALF_X,HALF_Z} from './valley.mjs';
 import {buildMeadow} from './meadow.mjs';
 import {skyView,upperSky,skyDepth,moonDirection,sunDirection,solarExposure,bearing} from './orbit.mjs';
 import {ports,atPort,MAX_ALT,lowCloudTop,localHeight,worldHeight} from './valley.mjs';
@@ -259,10 +259,10 @@ function chart(season,cx=0,cz=0,rx=HALF_X,w=512){
       const light=clamp((i&&j?y*2-prev[i]-left:0)*(outer?Math.min(1,140/unit):shade),-31,30);
       prev[i]=left=y;
       if(outer){
-        const slope=clamp(y/1250,0,1),ice=clamp((y-1750)/1300,0,1);
-        buf[k]=y?mix(163-66*slope,236,ice)+light:38;
-        buf[k+1]=y?mix(211-84*slope,246,ice)+light:125;
-        buf[k+2]=y?mix(145-30*slope,253,ice)+light:174;
+        const dry=y>=DRY_LAND,slope=clamp(y/1250,0,1),ice=clamp((y-1750)/1300,0,1);
+        buf[k]=dry?mix(163-66*slope,236,ice)+light:38;
+        buf[k+1]=dry?mix(211-84*slope,246,ice)+light:125;
+        buf[k+2]=dry?mix(145-30*slope,253,ice)+light:174;
         buf[k+3]=255;continue;
       }
       const a=clamp(y/114,0,1),snow=clamp((y-112)/50,0,1);
@@ -1029,6 +1029,7 @@ export class Roam{
       $('jpLocation').hidden=false;
     }
     window.addEventListener('pagehide',()=>{if(this.p.boat)this.saveBoat(this.p.boat)});
+    this.p.terrain=this.world.groundAt;
     this.p.resolveMotion=(p,from)=>{
       const ceiling=japan?.bridgeCeiling?.(p.x,p.z);
       if(from.y<ceiling&&p.y>ceiling-1.4){
@@ -1069,6 +1070,7 @@ export class Roam{
     this.light=new Twilight(this,soft);
     if(soft)this.world.scene.userData.twilight=(r,c)=>this.light.paint(r,c);
     this.season=this.market.season;
+    this.p.winter=this.season===3;
     if(this.season)this.world.change(this.season);
     this.map=chart(seasons[this.season]);
     this.atlas=new AtlasView();
@@ -1248,6 +1250,7 @@ export class Roam{
     if(this.scenic)this.season=(this.season+1)%seasons.length;
     else{this.market.nextSeason();this.season=this.market.season;this.market.grow()}
     const w=seasons[this.season];
+    this.p.winter=this.season===3;
     this.world.change(this.season);this.map=chart(w);this.renderUI();
     const ripe=this.market.ripe;
     this.toast(ripe?w.name+'　'+ripe.name+'が実ったよ！ 「市場」→「仕事」で果樹園へ':w.name+'の草原　'+w.wind+'の風',ripe?3:1.75);
@@ -1455,14 +1458,13 @@ export class Roam{
       keyName('ShiftLeft')+' を押している間だけ加速　'+keyName('KeyF')+' で連続加速を切り替え',4);
   }
   skiLocation(){
-    if(japan)return onSnow(this.p)&&!this.nest.aboard?'snow':'';
     const p=this.p,a=this.nest.estate.dock;
     if(this.dip||p.guide||p.diving||p.autoClimb)return '';
     if(this.piloting||this.indoor||this.nest.aboard){
-      return a?.port&&distance(a,summit)<20&&(!this.indoor||this.indoor.ship)?'summit':'';
+      return !japan&&a?.port&&distance(a,summit)<20&&(!this.indoor||this.indoor.ship)?'summit':'';
     }
     if(onSnow(p))return 'snow';
-    return !p.grounded&&distance(p,summit)<35&&Math.abs(p.y-summit.height)<31?'summit':'';
+    return !japan&&!p.grounded&&distance(p,summit)<35&&Math.abs(p.y-summit.height)<31?'summit':'';
   }
   endSkiing(){
     if(!this.p.skis)return;
@@ -1484,7 +1486,7 @@ export class Roam{
       this.endSkiing();this.toast('板を外したよ　長押しで空へ',1.7);return;
     }
     const spot=restart?'summit':this.skiLocation();
-    if(!spot){this.toast(japan?'標高2,400 m以上の雪の上で板を履こう':'雪羽の峰の雪の上で板を履こう',2);return}
+    if(!spot){this.toast('雪の積もった地面に着地してから板を履こう',2);return}
     if(spot==='summit'){
       this.endBoat();
       if(this.piloting)this.helm(false);
@@ -1633,6 +1635,19 @@ export class Roam{
     const high=this.p.y>=lowCloudTop&&this.nest.mode>=2;
     this.toast('天気　'+weatherNames[this.nest.mode]+(high?'　雲の下まで降りると体験できます':''),2);
   }
+  // Attach the actual selected character in local coordinates. It shares
+  // the hull's motion (including banking) without a second world-space chase.
+  mountPilot(parent,x=0,y=2.07,z=helmZ-.18){
+    parent.add(this.player);
+    this.player.position.set(x,y,z);this.player.rotation.set(0,0,0);
+    this.actor.visible=true;this.actor.scale.setScalar(1);
+    this.actor.position.set(0,0,0);this.actor.rotation.set(0,0,0);
+    this.bag.visible=false;
+  }
+  posePilot(animate,turn,seated=true){
+    animate({time:this.p.time,phase:0,stride:0,flight:0,glide:0,flap:0,land:0,
+      action:0,bank:0,dive:0,menu:false,look:-turn*.25,seated,pilot:true});
+  }
   shipView(inside){
     const ship=this.nest.estate.ship;
     this.bridge??=new Cockpit(ship);
@@ -1640,6 +1655,7 @@ export class Roam{
     this.inCockpit=inside;this.leverInput=0;
     ship.root.visible=true;
     this.bridge.active(inside);
+    this.player.visible=!this.piloting||!inside;
     document.body.classList.toggle('cockpit',inside);
     const f=this.follow;
     f.airship=this.piloting;f.cockpit=inside;f.reset();
@@ -1662,8 +1678,9 @@ export class Roam{
       if(this.viewing)this.windowView(false);
       this.indoors(null);
     }
-    this.piloting=active;this.player.visible=!active;this.showHome=0;
-    if(!active)stopHyper(a);
+    this.piloting=active;this.showHome=0;
+    if(active)this.mountPilot(this.nest.estate.ship.bridge.frame);
+    else {this.world.scene.add(this.player);stopHyper(a)}
     a.auto=0;
     if(active&&!this.market.estate.sky)this.market.changeHome('sky',true);
     this.shipView(active);
@@ -1706,6 +1723,7 @@ export class Roam{
     p.distance+=Math.hypot(a.logDistance-log,a.y-oldY);
     this.shipArrival(route);
     if(!this.piloting)return;
+    if(!this.inCockpit)this.posePilot(ctrl.animate,steer.turn);
     if(climbing&&!a.auto)this.toast('高度100 km　宇宙の入口に到着！',3);
     else if(hyper!==a.hyper&&a.hyper==='edge')this.toast('マップの端が近いため自動で減速します',2);
     else if(hyper!==a.hyper&&a.hyper==='approach')this.toast('目的地が近づきました　減速します',2);
@@ -2224,7 +2242,7 @@ export class Roam{
     const onDeck=ride&&!vessel&&!this.indoor;
     const motion=onDeck&&(ride.port?'着陸中':ride.hold?'空中で停留中':!ride.courseName?'飛行船の上':
       !ride.route&&Math.abs(ride.v)<.05?'風で'+ride.courseName+'へ':ride.courseName+'へ航行中');
-    const snowName=ski?(ski.braking?'ブレーキ':ski.parked?'停止中':'スキー'):(here?(japan?japan.place(p.x,p.z):'雪羽の峰'):'');
+    const snowName=ski?(ski.braking?'ブレーキ':ski.parked?'停止中':'スキー'):(here?place(p.x,p.z):'');
     set('skyPlace',motion||(jump.jumping?(jump.hops>1?'二段ジャンプ':'ジャンプ'):snowName|| (p.diving?'急降下中':Number.isFinite(pierFloor(p.x,p.z))&&p.grounded?'下流の桟橋':area)));
     $('steerShip').hidden=!!this.indoor||!this.piloting&&(!this.nest.aboard||!p.grounded);
     set('steerShip',this.piloting?'席を立つ':'コックピットへ');
@@ -2385,7 +2403,7 @@ export class Roam{
     if(this.prize.active){this.prize.tick(dt,ctrl);return}
     if(!$('arrival').hidden&&(this.noticeTime-=dt)<=0)$('arrival').hidden=true;
     const {key,joy,jumpHeld,jumpPressed,descend,dashHeld,player,actor,follow,camera,animate}=ctrl;
-    this.bag.visible=(this.market.s.paid||this.mail.carrying)&&!follow.firstPerson;
+    this.bag.visible=!this.piloting&&(this.market.s.paid||this.mail.carrying)&&!follow.firstPerson;
     if(this.patrol.active&&(this.piloting||this.indoor))this.patrol.reset();
     if(this.piloting){this.steer(dt,ctrl);return}
     const destination=this.nest.estate.dock?.route;
@@ -2442,9 +2460,8 @@ export class Roam{
       if(!skiTick(p,dt,{forward,turn,fast,brake:lowering,jump:jumpPressed})){
         this.skiControls(false);this.lastUI=-1;
         this.toast('雪の終わりで板を外したよ　ここからは歩くか飛んでいこう',3);
-      }else if(!p.skis.finishHint&&p.y<snowLine+250&&p.skis.speed>3){
-        p.skis.finishHint=true;
-        this.toast('もうすぐ雪の終わり　標高 '+snowLine.toLocaleString('ja-JP')+' m で板が外れるよ',3);
+      }else if(approachingGrass(p)){
+        this.toast('この先で雪が途切れるよ　雪を出ると板が外れます',2.4);
       }
     }else{
       if(lowering&&this.guard.active&&!this.guard.board){
