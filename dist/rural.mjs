@@ -282,6 +282,10 @@ export function countryside(scene,height,project,urban,places){
   const stamp=stamps[(x&3)+4*(y&3)];
   brush.drawImage(cell,(x&3)*256,(y&3)*256);mask.needsUpdate=true;
   stamp.set(x-14400,y-6400,0);
+  if(!scene.visible){
+   tiles.set(key(x,y),{stamp});
+   return;
+  }
   const plan=populate(features,grid,height,clear,x+y*16384);
   // The two shore tiles split the wooded ridge, but its land-use symbols
   // are sparse. Fill dry hillside gaps only; buildings still take priority.
@@ -313,6 +317,7 @@ export function countryside(scene,height,project,urban,places){
   plots.length=groves.length=0;
   const near=[];
   for(const t of tiles.values()){
+   if(!t.center)continue;
    const dist=Math.hypot(p.x-t.center.x,p.z-t.center.z)-t.radius;
    if(dist>1650)continue;
    for(const f of t.farms){
@@ -345,7 +350,7 @@ export function countryside(scene,height,project,urban,places){
  }
  function move(p){
   for(const tile of tiles.values()){
-   if(Math.hypot(p.x-tile.center.x,p.z-tile.center.z)>tile.radius+2350)continue;
+   if(!tile.center||Math.hypot(p.x-tile.center.x,p.z-tile.center.z)>tile.radius+2350)continue;
    for(const t of tile.traffic){
     const {path,dir,boat}=t,L=path.length;
     const d=((clock.value*t.speed/L+t.phase)%1)*L;
@@ -371,6 +376,7 @@ export function countryside(scene,height,project,urban,places){
    stamp.z=Math.min(1,stamp.z+dt*1.35);growing=true;
    if(stamp.z===1)dirty=true;
   }
+  if(!scene.visible)return;
   if(dirty||revision!==urban.revision||Math.hypot(p.x-lastX,p.z-lastZ,p.y-lastY)>55||
     growing&&clock.value>=next){
    next=clock.value+.1;
@@ -401,5 +407,5 @@ export function countryside(scene,height,project,urban,places){
   ctx.fill();
   for(const f of plots)ctx.fillRect(f.x-f.r*.83-4,f.z-f.r*.55,f.r*1.46,f.r*1.39);
  }
- return {add,trim,tick,mask,stamps,clock,shadows,floor,get version(){return version}};
+ return {add,trim,tick,mask,stamps,clock,shadows,floor,has:id=>tiles.has(id),get version(){return version}};
 }

@@ -352,15 +352,15 @@ body:has(.overlay:not(.hidden)) #cabinBar{display:none}
 .mouse-actions label{font-size:12px;color:#c6f0fd;display:grid;gap:4px}
 .mouse-actions select{width:100%;border:1px solid #81cbc9;border-radius:8px;color:#fff;background:#13394e;padding:6px 2px;font:inherit}
 #pilotOptions{margin:0 0 12px;background:#08293e99;border:1px solid #45909e;border-radius:15px}
-#keySettings :is(#pilotToggle,#flipCamera,#pirateOption){width:100%;gap:12px;text-align:left;background:transparent;border:0;border-radius:14px;padding:10px 13px;color:#fff;font-size:15px}
-#keySettings :is(#pilotToggle,#flipCamera,#pirateOption):hover{background:#38748766}
-:is(#pilotToggle,#flipCamera,#pirateOption) svg{color:#a3e4fe;flex:none}
-:is(#pilotToggle,#flipCamera,#pirateOption) span{flex:1;line-height:1.4}
-:is(#pilotToggle,#flipCamera,#pirateOption) small{display:block;font-size:12px;color:#c4e5f3;font-weight:600;margin-top:2px}
-:is(#pilotToggle,#flipCamera,#pirateOption) b{display:flex;align-items:center;gap:6px;background:#486476;box-shadow:inset 0 0 0 1px #e2fffc50;padding:5px 8px 5px 5px;font:800 12px system-ui;border-radius:24px}
-:is(#pilotToggle,#flipCamera,#pirateOption) b:before{content:"";width:18px;height:18px;background:#fff;border-radius:50%;box-shadow:0 2px 3px #03152852}
-:is(#pilotToggle,#flipCamera,#pirateOption)[aria-checked=true] b{background:#80f6db;color:#063849;flex-direction:row-reverse;padding:5px 5px 5px 13px}
-:is(#pilotToggle,#flipCamera,#pirateOption)[aria-checked=true] svg{color:#80f6db}
+#keySettings :is(#pilotToggle,#flipCamera,#pirateOption,#japanObjects){width:100%;gap:12px;text-align:left;background:transparent;border:0;border-radius:14px;padding:10px 13px;color:#fff;font-size:15px}
+#keySettings :is(#pilotToggle,#flipCamera,#pirateOption,#japanObjects):hover{background:#38748766}
+:is(#pilotToggle,#flipCamera,#pirateOption,#japanObjects) svg{color:#a3e4fe;flex:none}
+:is(#pilotToggle,#flipCamera,#pirateOption,#japanObjects) span{flex:1;line-height:1.4}
+:is(#pilotToggle,#flipCamera,#pirateOption,#japanObjects) small{display:block;font-size:12px;color:#c4e5f3;font-weight:600;margin-top:2px}
+:is(#pilotToggle,#flipCamera,#pirateOption,#japanObjects) b{display:flex;align-items:center;gap:6px;background:#486476;box-shadow:inset 0 0 0 1px #e2fffc50;padding:5px 8px 5px 5px;font:800 12px system-ui;border-radius:24px}
+:is(#pilotToggle,#flipCamera,#pirateOption,#japanObjects) b:before{content:"";width:18px;height:18px;background:#fff;border-radius:50%;box-shadow:0 2px 3px #03152852}
+:is(#pilotToggle,#flipCamera,#pirateOption,#japanObjects)[aria-checked=true] b{background:#80f6db;color:#063849;flex-direction:row-reverse;padding:5px 5px 5px 13px}
+:is(#pilotToggle,#flipCamera,#pirateOption,#japanObjects)[aria-checked=true] svg{color:#80f6db}
 #pilotOptions:has([aria-checked=true]){border-color:#6ce2c9;background:#0d414d}
 .pilot-adjust{display:flex;gap:10px;padding:1px 12px 0}
 .pilot-ranges{display:grid;gap:9px}
@@ -387,9 +387,9 @@ body:has(.overlay:not(.hidden)) #cabinBar{display:none}
  #keySettings .keyActions{margin-top:10px}
 }
 @media(max-width:550px){
- #keySettings :is(#pilotToggle,#flipCamera,#pirateOption){gap:7px;padding:9px;font-size:14px}
- :is(#pilotToggle,#flipCamera,#pirateOption) small{font-size:11px}
- :is(#pilotToggle,#flipCamera,#pirateOption) svg{display:none}
+ #keySettings :is(#pilotToggle,#flipCamera,#pirateOption,#japanObjects){gap:7px;padding:9px;font-size:14px}
+ :is(#pilotToggle,#flipCamera,#pirateOption,#japanObjects) small{font-size:11px}
+ :is(#pilotToggle,#flipCamera,#pirateOption,#japanObjects) svg{display:none}
  .pilot-adjust{padding:2px 8px 0;flex-direction:column;gap:8px}
  .axis-panel:not([hidden]){padding:8px}
  #flightSettings[hidden]+#lookSettings{grid-template-columns:1fr}
@@ -1027,8 +1027,8 @@ body:has(#market[open]) :is(.top,#skyUI,.bottom-left,.action-controls,#toast,#pr
 }
 @media(max-height:460px){.nestInside:not(.watching) #cabinBar{top:69px;left:112px}}
 
-#keySettings :is(#flipCamera,#pirateOption){margin:8px 0;display:flex;align-items:center;gap:12px;width:100%;background:#163c53;border:1px solid #6da0b1;justify-content:space-between;text-align:left;border-radius:13px;padding:10px 13px;color:white}
-#keySettings :is(#flipCamera,#pirateOption)[hidden],#flip[hidden],#steerShip[hidden],#helm[hidden],.atlasLegend button[hidden]{display:none!important}
+#keySettings :is(#flipCamera,#pirateOption,#japanObjects){margin:8px 0;display:flex;align-items:center;gap:12px;width:100%;background:#163c53;border:1px solid #6da0b1;justify-content:space-between;text-align:left;border-radius:13px;padding:10px 13px;color:white}
+#keySettings :is(#flipCamera,#pirateOption,#japanObjects)[hidden],#flip[hidden],#steerShip[hidden],#helm[hidden],.atlasLegend button[hidden]{display:none!important}
 #flip,#steerShip{position:absolute;right:max(24px,env(safe-area-inset-right));bottom:128px;z-index:4;border:2px solid #fff7d3;box-shadow:0 3px 0 #274a6582;cursor:pointer;border-radius:22px;padding:10px 17px;font-weight:900;background:#ffe19a;color:#493528;touch-action:manipulation}
 #flip:disabled{opacity:.54}
 #flip kbd{background:#bc6a37;color:white;border-radius:5px;padding:2px 5px}
@@ -1252,12 +1252,20 @@ body:has(#arrival:not([hidden])) #toast,body:has(.overlay:not(.hidden)) #arrival
 
 /* Flight chart */
 .atlasZoom{display:flex;align-items:center;gap:6px;margin:0 0 8px}
-.atlasZoom small{flex:1;text-align:center;font-size:11px;color:#bce2de}
+.atlasZoom small{flex:1;text-align:center;font-size:11px;color:#bce2de;white-space:nowrap}
 #worldMap .atlasZoom button{white-space:nowrap;min-height:36px;padding:5px 12px;border:1px solid #bce7de61;background:#f0ffff16;color:#f6ffff}
 #worldMap .atlasZoom :is(#atlasIn,#atlasOut){font-size:20px;line-height:1;width:38px;padding:0}
-#worldMap .atlasZoom #aerialSwitch[hidden]{display:none}
-#worldMap .atlasZoom #aerialSwitch[aria-pressed="true"]{color:#143d48;background:#96ead7}
-@media(max-width:500px){#worldMap .atlasZoom #aerialSwitch{margin-left:auto;padding-inline:5px}}
+#flightLayers:not([hidden]){display:flex;gap:5px}
+#worldMap .atlasZoom :is(#flightLayers,#aerialSwitch)[hidden]{display:none}
+#worldMap #flightLayers button{font-variant-numeric:tabular-nums;padding-inline:9px}
+#worldMap #flightLayers button[aria-pressed="true"]{color:#143d48;background:#96ead7}
+@media(max-width:1020px),(max-height:510px){
+ .japan .atlasZoom{flex-wrap:wrap}
+ .japan .atlasZoom small{display:none}
+ #worldMap #flightLayers{order:1;width:100%}
+ #worldMap #flightLayers button{flex:1;min-height:32px;font-size:13px}
+ .japan #worldMap #atlasAll{margin-left:auto}
+}
 #worldMap .atlasZoom button:disabled{opacity:.47;cursor:default}
 #worldMap #atlasHere{background:#aaf3df;color:#124747}
 #atlasRatio{text-align:center;min-width:48px;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums;color:#ffe292}
@@ -1630,7 +1638,6 @@ body[data-aid]:not([data-aid=""]) #lifeRow{left:16px;top:16px;bottom:auto;transf
  #jpExternal,#jpTileStatus:not(:empty){font-size:11px}
  #jpCredits{font-size:11px;justify-content:center;line-height:1.4}
  .japan .atlasZoom small{display:none}
- .japan #aerialSwitch{margin-left:auto}
 }
 @media(max-width:690px){
  #worldMap #jpLayers button{padding:7px 6px}

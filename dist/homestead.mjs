@@ -2257,7 +2257,33 @@ function vectorJets(a,dt,steer){
  a.jetBoost=aligned*T.MathUtils.smoothstep(a.jetTime,0,3.5);
  a.jetLift=fast&&lift?aligned:0;
 }
+// Recheck cached landing heights on the next physics step so the deck
+// carries its passengers and the same route can continue.
+function recheckScenery(a,world){
+ a.recheckScenery=false;
+ a.next=0;
+ if(a.route?.field&&!a.route.water){
+  const q=a.route;
+  a.route=fieldLanding(world,q.x,q.z,q.yaw,q.name,a.craft);
+ }
+ if(a.port?.water&&world.above(a.x,a.z)<.35)return;
+ const site=fieldLanding(world,a.x,a.z,a.yaw,a.port?.name,a.craft);
+ const minimum=site.y+deckHeight;
+ if(a.port?.field){
+  if(minimum>=a.y-.05){
+   a.port=site;a.y=minimum;a.base=site.y+42;
+   return;
+  }
+  // If the rooftop disappears, stay aloft rather than falling to street level.
+  a.port=null;a.hold=!a.route;
+ }
+ a.base=world.above(a.x,a.z)+42;
+ if(a.hoverY!=null)a.hoverY=minimum+hoverGap;
+ a.y=Math.max(a.y,a.hoverY??minimum);
+ a.lift=Math.max(0,a.y-a.base);
+}
 export function advanceShip(a,world,wind,dt,time,steer){
+ if(a.recheckScenery)recheckScenery(a,world);
  if(steer?.escort){steer.escort(a,world,dt);return}
  // Even on a slow frame, keep each jet step shorter than a hull length
  // so a ridge under the middle of the path is included in the clearance.

@@ -54,7 +54,11 @@ export function destinationMatch(site,query){
  return query.normalize('NFKC').toUpperCase().trim().split(/\s+/).every(word=>
    text.includes(word)||text.includes(word.replace(/(空港|飛行場|市)$/,'')||word));
 }
-export function makeJapan(){
+export function makeJapan(showObjects=true){
+ // All optional scenery shares one switch, including meshes created by late tile responses.
+ const scenery=new T.Group();
+ scenery.name='日本の立体物';
+ scenery.visible=showObjects;
  const lighthouse=enoshima(projectJapan);
  const base=[],detail=[];
  for(const [level,x,y,data] of terrain)(level===8?base:detail)[x+(y<<10)]=decode(data);
@@ -110,12 +114,12 @@ export function makeJapan(){
 
  const urban=urbanJapan(projectJapan,height,lighthouse,places),towns3D=districts(sites,height,urban,places);
  let country;
- const above=(x,z)=>Math.max(towns3D.above(x,z),urban.floor(x,z,false),country?.floor(x,z,false)??-Infinity);
- const flightFloor=(x,z)=>Math.max(towns3D.flightFloor(x,z),urban.floor(x,z,true),country?.floor(x,z,true)??-Infinity);
+ const above=(x,z)=>!scenery.visible?height(x,z):Math.max(towns3D.above(x,z),urban.floor(x,z,false),country?.floor(x,z,false)??-Infinity);
+ const flightFloor=(x,z)=>!scenery.visible?-Infinity:Math.max(towns3D.flightFloor(x,z),urban.floor(x,z,true),country?.floor(x,z,true)??-Infinity);
  // Allow a foot-sized margin on narrow ledges. Aircraft still use the
  // wider approach envelope, and the map reports the ground elevation.
  function footing(x,z,y=Infinity){
-  if(y<places.ceiling(x,z))return height(x,z);
+  if(!scenery.visible||y<places.ceiling(x,z))return height(x,z);
   let top=above(x,z);
   if(places.reserve(x,z,1)||Math.hypot(x-lighthouse.x,z-lighthouse.z)<30){
    for(const [a,b] of [[.34,0],[-.34,0],[0,.34],[0,-.34]])
@@ -124,19 +128,22 @@ export function makeJapan(){
   return top;
  }
  function blocks(x,z,y,walking){
+  if(!scenery.visible)return false;
   const roof=footing(x,z,y);
   return roof>y+(walking?.32:.08)&&roof>height(x,z)+.05;
  }
- return {height,footing,blocks,bridgeCeiling:places.ceiling,place,sites,seats,castles:places.castles,sights:[lighthouse,...places.sights],airports:fields,chart,renderChart,tint,fuji,towns3D,urban,above,flightFloor,
+ const bridgeCeiling=(x,z)=>scenery.visible?places.ceiling(x,z):-Infinity;
+ return {scenery,height,footing,blocks,bridgeCeiling,place,sites,seats,castles:places.castles,sights:[lighthouse,...places.sights],airports:fields,chart,renderChart,tint,fuji,towns3D,urban,above,flightFloor,
   build(scene,soft,surface){
-   country=soft?null:countryside(scene,height,projectJapan,urban,places);
+   scene.add(scenery);
+   country=soft?null:countryside(scenery,height,projectJapan,urban,places);
    return buildJapan.call(this,scene,soft,surface,country);
   },
    spawn:{x:fuji.x+4500,z:fuji.z+19100,y:1880,yaw:Math.PI-.23,hold:true,lift:1000,craft:'rotor'}};
 }
 
 function buildJapan(scene,soft,surface,country){
- const height=this.height,localTown=new T.Vector2(1e7,1e7);
+ const {height,scenery}=this,localTown=new T.Vector2(1e7,1e7);
  const districts=this.towns3D.list;
  let grain;
  if(!soft){
@@ -145,7 +152,7 @@ function buildJapan(scene,soft,surface,country){
   grain.generateMipmaps=true;grain.magFilter=T.LinearFilter;
   grain.minFilter=T.LinearMipmapLinearFilter;grain.needsUpdate=true;
  }
- const imagery=soft?null:flightImagery(this.urban,country);
+ const imagery=soft?null:flightImagery(this.urban,country,scenery);
  const tile=new T.Vector2(),coord={setXY(i,x,y){tile.set(x+3600,y+1600)}};
  const update=terrainRings(scene,soft,surface,height,'日本列島',(mesh,step)=>{
   if(grain&&step<=2048){
@@ -157,13 +164,13 @@ function buildJapan(scene,soft,surface,country){
  scene.userData.japan=true;scene.userData.paint=0;
  if(scene.fog){scene.fog.near=1200;scene.fog.far=19500}
  scene.userData.alpineRange=2800000;
- const skyline=cityView(scene,this.towns3D,soft,this.urban);
- return {scene,imagery,urban:this.urban,trees:[],groundAt:height,above:this.above,perchAt:()=>null,
+ const skyline=cityView(scenery,this.towns3D,soft,this.urban);
+ return {scene,scenery,imagery,urban:this.urban,trees:[],groundAt:height,above:this.above,perchAt:()=>null,
   change(i){scene.userData.paint=i},drawView(){},
   tick(dt,p){
    if(imagery){height(p.x,p.z,coord,0);imagery.tick(dt,p,tile)}
-   skyline(p);
-   const town=districts.find(c=>Math.abs(c.site.x-p.x)<4200&&Math.abs(c.site.z-p.z)<4200&&!c.covered());
+   if(scenery.visible)skyline(p);
+   const town=scenery.visible?districts.find(c=>Math.abs(c.site.x-p.x)<4200&&Math.abs(c.site.z-p.z)<4200&&!c.covered()):null;
    localTown.set(town?.site.x??1e7,town?.site.z??1e7);
    update(p);
    return .4;

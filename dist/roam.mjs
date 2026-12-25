@@ -18,7 +18,7 @@ import {Rescue} from './rescue.mjs';
 import {JetAudio} from './jets.mjs';
 import {chartFlight,toggleSpeedLock,soundSpeed,dock,NestRoom,ignitionDelay,deckHeight,weatherNames,aboard,mapPoint,fieldLanding,setCourse,shipHit,deckSpot,canPlaceOnDeck,deckLanding,ridgeBlocksShip,projectHull,hyperAltitude,hyperActive,startHyper,stopHyper,pickupRange,callShip,shipArrivalSeconds} from './homestead.mjs';
 import {Cockpit} from './cockpit.mjs';
-import {showControls,keyName,inputName} from './bindings.mjs';
+import {showControls,keyName,inputName,japanObjects,setJapanObjects} from './bindings.mjs';
 import {posePitch,MIAOWL_SCALE} from './physics.mjs';
 import * as T from './vendor/three.module.min.js';
 import {destinationMatch} from './japan.mjs';
@@ -601,18 +601,31 @@ function portChart(game,selected,resetList=false){
   set('navHint',ship?'好きな場所を選んで、空中で停まるか着陸するかを決めよう。':'地図の好きな場所へミャウルが自動で飛びます。');
   const controls=matchMedia('(pointer:coarse)').matches?'加速を長押し、速度固定で維持。上昇・下降で高度を調整。':
     keyName('ShiftLeft')+' 長押しで加速、'+keyName('Digit5')+' で上限変更、'+keyName('KeyF')+' で速度固定。'+keyName('Space')+' / '+keyName('KeyC')+' で高度を調整。';
-  set('courseHelp',(ship?'自動運転中は '+controls+'前後移動・旋回で解除。':'移動操作で自動飛行を解除できます。')+
-    (japan?(game.world.imagery?'実景は飛行画面に反映されます。建物の高さには推定値を含みます。':'軽量3Dでは内蔵の地形と建物を表示します。'):ship?'斜面では脚が自動で伸びます。':''));
-  const link=$('aerialSwitch'),photos=game.world.imagery;
+  const help=ship?'自動運転中は '+controls+'前後移動・旋回で解除。':'移動操作で自動飛行を解除できます。';
+  const link=$('aerialSwitch'),objects=$('objectSwitch'),photos=game.world.imagery;
+  $('flightLayers').hidden=!japan;
   link.hidden=!photos;
-  if(photos){
+  if(japan){
     const label=()=>{
-     link.textContent=photos.online?'飛行実景 ON':'飛行実景 OFF';
-     link.setAttribute('aria-pressed',String(photos.online));
+      if(photos){
+        link.textContent=photos.online?'飛行実景 ON':'飛行実景 OFF';
+        link.setAttribute('aria-pressed',String(photos.online));
+      }
+      objects.textContent=japanObjects?'立体物 ON':'立体物 OFF';
+      objects.setAttribute('aria-pressed',String(japanObjects));
+      set('courseHelp',help+(!photos?'軽量3Dでは内蔵の地形を表示します。':'')+
+        (japanObjects?'建物の高さには推定値を含みます。':'立体物は非表示です。地形には着陸できます。'));
     };
     label();
-    link.onclick=()=>{photos.reset(!photos.online);label();game.toast(photos.online?'飛行用の航空写真と建物を読み込みます':'飛行用の実景をオフにしました',2)};
-  }
+    if(photos)link.onclick=()=>{
+      photos.reset(!photos.online);label();
+      game.toast(photos.online?'飛行用の航空写真を読み込みます':'飛行用の実景をオフにしました',2);
+    };
+    objects.onclick=()=>{
+      setJapanObjects(!japanObjects);
+      game.syncJapanObjects();label();
+    };
+  }else set('courseHelp',help+(ship?'斜面では脚が自動で伸びます。':''));
   const trial=$('trySpot');
   trial.hidden=!japan||!game.piloting;
   if(japan){
@@ -1172,6 +1185,12 @@ export class Roam{
     v.ranges();
     if(!this.atlasFlying())set('atlasHeading','到着しました');
   }
+  syncJapanObjects(){
+    if(!japan||japan.scenery.visible===japanObjects)return;
+    japan.scenery.visible=japanObjects;
+    const dock=this.nest.estate.dock;
+    if(dock)dock.recheckScenery=true;
+  }
   openMap(){
     if(this.indoor||this.dip)return;
     const select=$('riverStart'),saved=this.p.boat||this.nest.moored;
@@ -1719,7 +1738,7 @@ export class Roam{
       if(this.sightView){
         const q=this.sightView;
         camera.position.set(a.x-26*Math.sin(a.yaw),a.y+6,a.z+26*Math.cos(a.yaw));
-        const target=q.base+(q.id===307?27:q.id===308?32:q.id===227?109:q.aim);
+        const target=q.base+(!japanObjects?0:q.id===307?27:q.id===308?32:q.id===227?109:q.aim);
         const pitch=Math.atan2(camera.position.y-target,distance(camera.position,q));
         camera.rotation.set(-clamp(pitch+follow.viewPitch,-1.55,1.55),follow.viewYaw,0,'YXZ');
         camera.near=.19;camera.far=2200;camera.fov=camera.aspect<.86?79:55;camera.updateProjectionMatrix();

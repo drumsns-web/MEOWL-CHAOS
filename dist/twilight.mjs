@@ -354,11 +354,13 @@ export class Twilight{
    renderer.setRenderTarget(target);
    try{renderer.render(scene,camera)}finally{renderer.setRenderTarget(out)}
    const u=this.uniforms;
+   const scenery=this.game.world.scenery;
+   const lights=scenery?.visible&&scenery.parent===scene?scenery.userData:null;
    for(const tower of ['skyTree','redTower']){
-     if(scene.userData[tower])u[tower].value.copy(scene.userData[tower]);
+     if(lights?.[tower])u[tower].value.copy(lights[tower]);
      else u[tower].value.set(0,-1e6,0);
    }
-   if(scene.userData.beacon)u.beacon.value.copy(scene.userData.beacon);
+   if(lights?.beacon)u.beacon.value.copy(lights.beacon);
    else u.beacon.value.w=-1;
    u.frame.value=target.texture;u.depthMap.value=target.depthTexture;
    u.viewWorld.value=camera.matrixWorld;u.invProjection.value=camera.projectionMatrixInverse;

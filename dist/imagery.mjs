@@ -71,7 +71,7 @@ function shadows(urban,country){
  }
  return {tick,map,center};
 }
-export function flightImagery(urban,country){
+export function flightImagery(urban,country,scenery){
  const coarse=layer(12),mid=layer(14),fine=layer(16),layers=[coarse,mid,fine];
  const shade=shadows(urban,country);
  const at=new T.Vector2(),active=new Map(),failed=new Map();
@@ -98,8 +98,9 @@ export function flightImagery(urban,country){
     if(!online||!wanted.has(id)||ac.signal.aborted)return;
     if(l)l.put(x,y,image);
     else{
-     const map=readMap(image,x,y,z===14);
-     urban.add(x,y,z,map.blocks);
+     if(z===16&&!scenery.visible)return;
+     const map=readMap(image,x,y,z===14,scenery.visible);
+     if(scenery.visible)urban.add(x,y,z,map.blocks);
      if(z===14)country.add(x,y,map);
     }
     loaded++;
@@ -109,7 +110,10 @@ export function flightImagery(urban,country){
   }finally{clearTimeout(timer);active.delete(id)}
  }
  function tick(dt,p,tile){
-  const now=performance.now();country.tick(dt,p);shade.tick(p,now);
+  const now=performance.now();
+   country.tick(dt,p);
+   if(scenery.visible)shade.tick(p,now);
+   else shade.center.set(1e7,1e7);
   if(!online)return;
   for(const l of layers)for(const s of l.stamps)s.z=Math.min(1,s.z+dt*1.3);
   if(now-last<210)return;
@@ -126,7 +130,12 @@ export function flightImagery(urban,country){
    for(let y=Y;y<Y+count;y++)for(let x=X;x<X+count;x++){
     const id=(l?'p':'b')+z+'/'+x+'/'+y;
     wanted.add(id);
-    if(!l){keep.add(key(x,y,z));if(urban.has(key(x,y,z)))continue}
+    if(!l){
+     // Regional tiles also locate water. A mask-only tile needs its
+     // missing buildings on the first visit after switching back on.
+     const id=key(x,y,z);keep.add(id);
+     if(urban.has(id)||!scenery.visible&&country.has(id))continue;
+    }
     else{
      const s=l.stamps[(x&3)+(y&3)*4];
      if(s.x===x-ox*k&&s.y===y-oy*k)continue;
@@ -140,7 +149,7 @@ export function flightImagery(urban,country){
    if(p.y<6500&&velocity<1100)want(14,mid,4,.1);
    if(p.y<1900&&velocity<330)want(16,fine,4,.45);
    if(p.y<6000&&velocity<650)want(14,null,3,.13);
-   if(p.y<960&&velocity<180)want(16,null,3,.87);
+   if(scenery.visible&&p.y<960&&velocity<180)want(16,null,3,.87);
   }
   // Retain already decoded neighbouring buildings through a speed or
   // height threshold. Evict only after actually leaving their vicinity.
@@ -279,7 +288,7 @@ function paths(geom,extent){
  }
  return all;
 }
-export function readMap(bytes,x,y,local=true){
+export function readMap(bytes,x,y,local=true,objects=true){
  const out=[],roads=[],water=[],symbols=[],decoder=new TextDecoder();
  fields(bytes,(id,data)=>{
   if(id!==3)return;
@@ -299,6 +308,7 @@ export function readMap(bytes,x,y,local=true){
    }
    if(k===5)extent=v;
   });
+  if(!objects&&(name==='BldA'||name==='Anno'))return;
   if(!extent||name!=='BldA'&&(!local||!['RdCL','WA','RvrCL','Anno'].includes(name)))return;
   for(const feature of features){
    let geom,code=0,type=0,width='',major=false;

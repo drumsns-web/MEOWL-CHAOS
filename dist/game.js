@@ -1,5 +1,5 @@
 import {createMiaowl,pose} from './miaowl-rig.mjs';
-import {logical,keyName,setupKeys,showControls,mouseAction,inputName,mousePilot,flipCamera,pirateRaids} from './bindings.mjs';
+import {logical,keyName,setupKeys,showControls,mouseAction,inputName,mousePilot,flipCamera,pirateRaids,japanObjects} from './bindings.mjs';
 import {meadowCat} from './meadow-cat.mjs';
 import {selectJapan} from './valley.mjs';
 import {makeJapan} from './japan.mjs';
@@ -379,7 +379,7 @@ const openWings=setupWingSound();
 
 const follow=new FollowCamera(camera,renderer.domElement,$('cameraMode'),()=>status==='playing'&&!inDialog(),
   label=>{if(status==='playing')setToast(label.length<5?label+'視点':label,1.4)},button=>perform(mouseAction(button)),canPilot);
-const openKeys=setupKeys(()=>{clearInput();valley?.guard?.setRaids(pirateRaids);showControls(free);follow.drawLabel();valley?.light.labels()});
+const openKeys=setupKeys(()=>{clearInput();valley?.guard?.setRaids(pirateRaids);valley?.syncJapanObjects();showControls(free);follow.drawLabel();valley?.light.labels()});
 showControls(false);
 follow.obstacles=obstacles;
 function changeCamera(){
@@ -512,7 +512,7 @@ function startFlight(event){
  clearInput();
  if(!valley){
   const id=event?.currentTarget?.id;
-  if(id==='japan'){selectJapan(makeJapan());document.body.classList.add('japan')}
+  if(id==='japan'){selectJapan(makeJapan(japanObjects));document.body.classList.add('japan')}
   valley=new Roam(software,sfx,setToast,npcs,id==='stroll'||id==='japan');
   if(anime)for(const pal of valley.nest.estate.flock)pal.dress(anime.companion,software);
  }
