@@ -353,15 +353,39 @@ test('rounded canopies keep their perch height and use fewer triangles in the di
   }
 });
 
+test('low and middle cloud bases clear the terrain fog in both worlds and both renderers',()=>{
+ for(const soft of [false,true])for(const japan of [false,true]){
+  const scene=new Scene();scene.userData.japan=japan;
+  const sky=cloudBank(scene,soft);
+  const p={x:0,y:200,z:0};
+  sky.tick(0,seasons[0],0,p);
+  const clouds=scene.children.filter(o=>o.userData.puffs&&!o.userData.bank);
+  for(const middle of [false,true]){
+   const layer=clouds.filter(g=>g.userData.middle===middle);
+   assert.ok(layer.some(g=>g.visible));
+   for(const g of layer){
+    const base=g.position.y+Math.min(...g.userData.puffs.map(o=>o.y-o.ry));
+    const top=g.position.y+Math.max(...g.userData.puffs.map(o=>o.y+o.ry));
+    assert.ok(middle?base>=3100&&base<=4600:base>=1100&&base<=1550&&top<=1900);
+    assert.equal((soft?g.children[0]:g).material.fog,false);
+   }
+  }
+  assert.equal(scene.children.some(o=>o.userData.bank),!japan);
+  sky.tick(0,seasons[0],0,{...p,y:12000});
+  assert.ok(clouds.every(g=>!g.visible));
+ }
+});
+
 test('cloud mist uses the same radii as each rounded puff at both detail levels',()=>{
   for(const soft of [true,false]){
     const scene=new Scene(),sky=cloudBank(scene,soft),camera=new PerspectiveCamera(56,1,.1,2200);
     const g=scene.children.find(o=>o.userData.puffs);
     const shape=()=>soft?g.children[0].geometry:g.geometry;
-    for(const dist of [600,0,600]){
+    for(const dist of [2600,0,2600]){
       camera.position.copy(g.position);camera.position.z+=dist;
       sky.draw(camera,camera.position);
       assert.equal(g.userData.fine,!dist);
+      assert.equal((soft?g.children[0]:g).renderOrder,dist?0:103);
       assert.ok(shape().userData.cloudPuff);
       g.userData.puffs.forEach(({rx,ry,rz},i)=>{
         const m=soft?g.children[i].matrix:g.instanceMatrix;
@@ -380,7 +404,7 @@ test('valley clouds fade on both sides of the wrap and stay opaque nearby',()=>{
   const g=scene.children.find(o=>o.userData.puffs),p=g.position.clone();
   const start=p.z;
   let wrapped=false,sawFade=false,prev=1;
-  for(let i=0;i<=194;i++){
+  for(let i=0;i<=1300;i++){
    p.z=start+i*10;camera.position.copy(p);
    sky.tick(0,seasons[0],0,p);sky.draw(camera,p);
    const a=g.visible?(soft?g.children[0]:g).material.opacity:0;
@@ -622,7 +646,7 @@ test('mouse flight rotates actual travel up and down at cruise, normal and boost
       const {x,y,z}=p;
       const distance=p.distance;
       p.tick(.2,{forward,fast,pitch,up:angle/85});
-      const expected=Math.min(fast?35:18,(fast?10:6)/Math.abs(Math.sin(pitch)));
+      const expected=Math.min(fast?35:18,(fast?20:12)/Math.abs(Math.sin(pitch)));
       assert.ok(Math.abs(p.distance-distance-.2*expected)<.01);
       const path=Math.atan2(p.y-y,Math.hypot(p.x-x,p.z-z));
       assert.ok(Math.abs(path-pitch)<.001);
@@ -631,6 +655,38 @@ test('mouse flight rotates actual travel up and down at cruise, normal and boost
     p.tick(2,{forward,fast});
     assert.ok(Math.abs(p.rise)<.01&&p.speed>17.9);
   }
+});
+
+test('sustained manual lift and descent double the trim speed, then stop promptly',()=>{
+ for(const fps of [15,60,120])for(const fast of [false,true])for(const up of [-1,1]){
+  const p=new Soar(()=>1,()=>1);
+  Object.assign(p,{x:0,y:120,z:100,grounded:false});
+  for(let i=0;i<2*fps;i++)p.tick(1/fps,{up,fast});
+  assert.ok(Math.abs(p.verticalSpeed-up*(fast?20:12))<.01);
+  const height=p.y;
+  p.tick(1,{fast});
+  assert.ok(Math.abs(p.y-height)<(fast?1.3:.8));
+  assert.ok(Math.abs(p.verticalSpeed)<1.3);
+  p.tick(.2,{up:-up,fast});
+  assert.ok(-up*p.verticalSpeed>0&&Math.abs(p.verticalSpeed)<(fast?10:6));
+ }
+});
+
+test('sustained descent brakes near the landing surface and ascent clears the airship',()=>{
+ for(const floor of [1,3800])for(const fast of [false,true]){
+  const p=new Soar(()=>floor,()=>floor);
+  Object.assign(p,{x:0,y:floor+60,z:100,grounded:false});
+  for(let i=0;i<400&&!p.grounded;i++){
+   const gap=p.y-floor;
+   p.tick(1/60,{up:-1,fast});
+   if(gap<3)assert.ok(-p.verticalSpeed<=(fast?10:6)+.001);
+  }
+  assert.equal(p.y,floor+.025);
+  assert.ok(p.grounded);
+  const vessel={x:p.x,y:floor,z:p.z};
+  for(let i=0;i<180;i++)p.tick(1/60,{up:1,fast,vessel});
+  assert.ok(p.verticalSpeed>=(fast?19.9:11.9));
+ }
 });
 
 test('short inputs use metres at altitude and a fast descent slows before reaching a nearby deck',()=>{
@@ -695,15 +751,15 @@ test('clouds, the horizon and travel speed change smoothly on the way to space',
 test('one-touch ascent can stop in midair, resume and dive back to the same place',()=>{
   for(const fps of [15,60,120]){
     const p=new Soar(),{x,z,y}=p,advance=s=>{for(let i=0;i<s*fps;i++)p.tick(1/fps,{jumpPresses:0})};
-    p.toggleSkyTrip();advance(31);
+    p.toggleSkyTrip();advance(21);
     assert.ok(p.autoClimb&&p.y>10000&&p.y<MAX_ALT);
     const middle=p.y;
     p.toggleSkyTrip();advance(2);
     assert.equal(p.y,middle);
-    p.toggleSkyTrip();advance(17);
+    p.toggleSkyTrip();advance(11);
     assert.deepEqual([p.y,p.rise,p.autoClimb],[MAX_ALT,0,false]);
     assert.ok(Math.abs(p.distance-MAX_ALT+y)<1e-5);
-    p.toggleSkyTrip();advance(71);
+    p.toggleSkyTrip();advance(24);
     assert.deepEqual([p.x,p.z,p.autoClimb,p.diving],[x,z,false,false]);
     assert.ok(p.y>y&&p.y<y+2);
   }

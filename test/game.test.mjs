@@ -267,7 +267,9 @@ test('a single stroke keeps climbing or diving until neutral, even through a har
       p.tick(1/hz,{forward:1,turn:stick.turn,pitch:stick.pitch,up:stick.lift});
     }
     assert.equal(stick.turn,0);
-    assert.ok((p.y-110)*sign>23&&(p.y-110)*sign<=24);
+    // Four seconds include the initial trim interval and acceleration.
+    assert.ok(Math.abs((p.y-110)*sign-44)<.1);
+    assert.ok(Math.abs(p.rise-12*sign)<.01);
     assert.ok(Math.abs(Math.atan2(p.rise,p.speed)-slope)<.001);
     stick.push(0,56*sign);stick.sample(1/hz,cfg);
     assert.equal(stick.pitch,0);

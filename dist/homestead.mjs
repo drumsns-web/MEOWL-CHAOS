@@ -7,7 +7,7 @@ import {Barrier,protectedByShip,insideVeil,containCompanion} from './barrier.mjs
 import {equipment,cabinDecor,discardRig,fanCenters,fanHeight,cherry,coachwork,cabinTop,canopy,canopyPoint,jetMount} from './airframes.mjs';
 import * as T from './vendor/three.module.min.js';
 import {bake,shape,group,box,ball,cyl,cone,orb,tub,inTub,indoorShadow,placeShadow} from './village.mjs';
-import {japan,beyondValley,frontier,HALF_X,HALF_Z,clamp,bank,nearby,mix,angleGap,MAX_ALT,localHeight,worldHeight,altitudeScale,ports,atPort,snowfield,summit} from './valley.mjs';
+import {japan,lowCloudBase,lowCloudTop,beyondValley,frontier,HALF_X,HALF_Z,clamp,bank,nearby,mix,angleGap,MAX_ALT,localHeight,worldHeight,altitudeScale,ports,atPort,snowfield,summit} from './valley.mjs';
 import {Solids,JumpSequence,MIAOWL_SCALE,radius,bodyHeight} from './physics.mjs';
 import {cameraCover} from './camera.mjs';
 import {skyView,solarExposure,sunDirection,sunlight} from './orbit.mjs';
@@ -1505,7 +1505,7 @@ export function skyWeather(mode,t,y){
  const cycle=t%154;
  const rain=mode===2||mode===3||mode===0&&cycle>106;
  const gale=mode===3||mode===0&&cycle>121&&cycle<144;
- const cover=1-T.MathUtils.smoothstep(y,255,385);
+ const cover=1-T.MathUtils.smoothstep(y,lowCloudBase,lowCloudTop);
  return {wet:rain?cover:0,storm:gale?cover:0};
 }
 export function shipMotion(a,t,dt,storm,turn,rise){

@@ -1483,7 +1483,9 @@ test('storm gusts rock the ship within limits, ease above the clouds, and damp a
  assert.deepEqual(skyWeather(2,130,150),{wet:1,storm:0});
  assert.deepEqual(skyWeather(0,130,150),{wet:1,storm:1});
  assert.deepEqual(skyWeather(3,24,MAX_ALT),{wet:0,storm:0});
- assert.ok(skyWeather(3,24,320).storm>0&&skyWeather(3,24,320).storm<1);
+ assert.equal(skyWeather(3,24,400).storm,1);
+ assert.ok(skyWeather(3,24,1500).storm>0&&skyWeather(3,24,1500).storm<1);
+ assert.deepEqual(skyWeather(3,24,1900),{wet:0,storm:0});
  function extremes(port,gale){
   const a={port};let max=0,min=0;
   for(let i=0;i<900;i++){

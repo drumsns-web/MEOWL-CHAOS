@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
 import {noonSun,solarShader,solarTexture} from './orbit.mjs';
 import {terrainRings} from './terrain.mjs';
-import {japan,atPort,lowland,snowfield,summit} from './valley.mjs';
+import {japan,lowCloudBase,atPort,lowland,snowfield,summit} from './valley.mjs';
 import {nearLocal} from './locals.mjs';
 import {onRoad,roadMesh,roadGrade,bridgeTop} from './roads.mjs';
 import {CORE_X,CORE_Z,VALLEY_X as HALF_X,VALLEY_Z as HALF_Z,frontier,beyondValley,region,outerBlend,thermals,WATER_Y,seasons,land,bank,channel,slope,width,clamp,smooth,random,mix,clearing,nearby,villageAt,villages,orchard,roof,visitRoute} from './valley.mjs';
@@ -1185,8 +1185,13 @@ function mist(scene,clouds,soft,white,flow,detail,simple,alpine){
       if(local!==g.userData.local){
         g.userData.local=local;
         const mat=g.userData.bank?(local?vapour:alpine):(local?edge:g.userData.fading?g.userData.haze:white);
-        if(soft)for(const o of g.children)o.material=mat;
-        else g.material=mat;
+        // Nearby puffs stop writing depth. Composite them over the sky
+        // and ridges, just before the two layers of in-cloud vapour.
+        const order=local?103:g.userData.bank||g.userData.fading?102:0;
+        g.renderOrder=order;
+        if(soft)for(const o of g.children){
+          o.material=mat;o.userData.glass=order>0;o.renderOrder=order;
+        }else g.material=mat;
       }
       if(!local)continue;
       const c=Math.cos(g.rotation.y),s=Math.sin(g.rotation.y);
@@ -1308,7 +1313,9 @@ export function cloudBank(scene,soft){
   }
   const ramp=new T.DataTexture(data,1,64);
   ramp.colorSpace=T.SRGBColorSpace;ramp.magFilter=ramp.minFilter=T.LinearFilter;ramp.needsUpdate=true;
-  const white=new T.MeshBasicMaterial({map:ramp,toneMapped:false});
+  // The ground fog ends well below the cloud deck. Let the clouds have
+  // their own draw distance, independent of the terrain fog and haze.
+  const white=new T.MeshBasicMaterial({map:ramp,toneMapped:false,fog:false});
   // Draw the high banks after the distant terrain, retaining its depth so
   // each ridge occludes the clouds beyond it. Reuse the valley's puff mesh.
   const alpine=new T.MeshLambertMaterial({map:ramp,fog:false,transparent:true});
@@ -1321,34 +1328,42 @@ export function cloudBank(scene,soft){
     [-385,5110,5670,155],[1430,4760,6590,180],[-1960,4220,7140,285],
     [4230,3850,8110,390],[-5370,3430,8900,446],[130,3230,9860,340],
     [-2940,2140,10990,415],[3300,1840,12800,568],[-6790,1940,14800,510],
-    [890,1980,7520,122],[-1060,1580,7860,173],[290,1090,8680,135],
-    [2500,960,8960,236],[-2960,970,8040,214],[-480,820,7400,87],
+    [890,1980,7520,122],[-1060,1580,7860,173],[290,1460,8680,135],
+    [2500,1510,8960,236],[-2960,1420,8040,214],[-480,1320,7400,87],
     [6900,3270,6400,410],[8970,4900,3080,345],[12560,2540,-1160,430],
     [7800,5580,-3580,405],[3620,5170,-6820,365],[-3750,5840,-5080,392],
     [-7230,5090,-3860,290],[-7250,4300,4500,333]
   ];
   const clouds=[],transform=new T.Object3D();
-  const spread=soft?1.23:1.58;
-  const reachX=(CORE_X+200)*spread,reachZ=(CORE_Z+195)*spread;
-  const valleyCount=soft?106:170;
-  for(let k=0;k<valleyCount+banks.length;k++){
+  // A wide footprint keeps clouds in view from the ground and leaves
+  // space for the wrap to fade out, even at cruise speed.
+  const reachX=soft?6600:8300,reachZ=soft?5600:7100;
+  const valleyCount=scene.userData.japan?(soft?54:86):(soft?106:170);
+  const ridgeCount=scene.userData.japan?0:banks.length;
+  for(let k=0;k<valleyCount+ridgeCount;k++){
     const bank=banks[k-valleyCount],mat=bank?alpine:white;
     const g=soft?new T.Group():new T.InstancedMesh(puff,mat,11);scene.add(g);
     g.userData.puffs=[];
-    const high=k%82>=54;
-    const size=bank?bank[3]:high?19+rand()*21:8+rand()*11;
+    const high=!bank&&k%3===2;
+    const flat=bank?.48+.31*rand():high?.56:1;
+    const size=bank?bank[3]:high?125+rand()*115:62+rand()*78;
     if(bank){
       g.userData.bank=bank;
       g.position.set(summit.x+bank[0],bank[1],summit.z+bank[2]);
       g.visible=false;g.renderOrder=102;
-    }else g.position.set((rand()*2-1)*reachX,high?219+rand()*56:88+rand()*76,(rand()*2-1)*reachZ);
-    const flat=bank?.48+.31*rand():1;
+    }else{
+      // Place the *bottom* of the main ellipsoid on the cloud base.
+      // Its centre is .53 radii up, with a vertical radius of .98.
+      const x=(rand()*2-1)*reachX;
+      const base=high?3100+rand()*1500:lowCloudBase+rand()*450;
+      const z=(rand()*2-1)*reachZ;
+      g.position.set(x,base+.45*size*flat,z);
+      g.userData.middle=high;
+    }
     function billow(x,y,z,rx,ry,rz){
       const o=soft?surface(g,puff,mat):transform;
-      if(bank){
-        y*=flat;ry*=flat;
-        if(soft){o.userData.glass=true;o.renderOrder=102}
-      }
+      y*=flat;ry*=flat;
+      if(bank&&soft){o.userData.glass=true;o.renderOrder=102}
       const index=g.userData.puffs.length;
       g.userData.puffs.push({x,y,z,rx,ry,rz});
       o.position.set(x,y,z);o.scale.set(rx,ry,rz);
@@ -1367,7 +1382,6 @@ export function cloudBank(scene,soft){
       const a=k*2.4+j*2.094,r=size*(.37+.088*Math.sin(3*k+j));
       billow(size*.88*Math.cos(a),size*(1.01+.13*Math.sin(4*a)),core.z+size*.72*Math.sin(a),r*1.37,r*1.16,r*1.25);
     }
-    if(k<6)g.position.set(24+69*k,95+(k%3)*18,-191+k*48);
     g.rotation.y=bank?(rand()-.5)*1.45:.36+rand()*.74;
     g.userData.size=size;clouds.push(g);
   }
@@ -1395,7 +1409,8 @@ export function cloudBank(scene,soft){
       // A cloud must be invisible at both ends of its wrap. Allow for
       // parallax between the aircraft, rear camera and cockpit.
       const margin=Math.min(reachX-Math.abs(g.position.x-p.x),reachZ-Math.abs(g.position.z-p.z));
-      const alpha=smooth((margin-38)/(soft?375:565))*(1-smooth(((p.y||0)-460)/540));
+      const above=(p.y||0)-(g.userData.middle?6000:3500);
+      const alpha=smooth((margin-100)/(soft?1800:2400))*(1-smooth(above/4000));
       g.visible=g.visible&&alpha>.002;
       if(!g.visible)return;
       if(alpha<1&&!g.userData.haze){
@@ -1408,8 +1423,6 @@ export function cloudBank(scene,soft){
       if(fading!==g.userData.fading){
         g.userData.fading=fading;
         g.userData.local=null;
-        g.renderOrder=fading?102:0;
-        if(soft)for(const o of g.children){o.userData.glass=fading;o.renderOrder=g.renderOrder}
       }
     });
   }};
@@ -1518,7 +1531,17 @@ export function buildMeadow(soft){
   scene.add(skylight);scene.userData.skylight=skylight;
   const sun=new T.DirectionalLight(0xfff6db,2.18);sun.position.copy(noonSun);scene.add(sun);
   scene.userData.daylight=sun;
-  if(japan)return japan.build(scene,soft,alpineSurface);
+  if(japan){
+    const world=japan.build(scene,soft,alpineSurface);
+    const cloud=cloudBank(scene,soft),tick=world.tick;
+    world.drawView=cloud.draw;
+    world.tick=(dt,p)=>{
+      const gust=tick(dt,p);
+      cloud.tick(dt,seasons[scene.userData.paint],gust,p);
+      return gust;
+    };
+    return world;
+  }
   // Hide the local tiles and boundary curtains once the altitude backdrop
   // is fully opaque. Their depth would punch rectangular holes in the vista.
   const ground=new T.Group();scene.add(ground);

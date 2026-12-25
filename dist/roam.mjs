@@ -25,7 +25,7 @@ import {destinationMatch} from './japan.mjs';
 import {japan,VALLEY_X,beyondValley,Soar,homes,hostName,visitRoute,thermals,SHOALS,drift,channel,bank,width,slope,shoal,clamp,mix,place,seasons,closestShoal,WATER_Y,HALF_X,HALF_Z} from './valley.mjs';
 import {buildMeadow} from './meadow.mjs';
 import {skyView,upperSky,skyDepth,moonDirection,sunDirection,solarExposure,bearing} from './orbit.mjs';
-import {ports,atPort,MAX_ALT,localHeight,worldHeight} from './valley.mjs';
+import {ports,atPort,MAX_ALT,lowCloudTop,localHeight,worldHeight} from './valley.mjs';
 import {wildlife,syncDeckFish} from './wildlife.mjs';
 import {kiteMix,shipWingMix} from './sound.mjs';
 import {brook} from './valley-assets.mjs';
@@ -1630,7 +1630,7 @@ export class Roam{
   }
   cycleWeather(){
     this.nest.mode=(this.nest.mode+1)%weatherNames.length;this.lastUI=-1;
-    const high=this.p.y>=385&&this.nest.mode>=2;
+    const high=this.p.y>=lowCloudTop&&this.nest.mode>=2;
     this.toast('天気　'+weatherNames[this.nest.mode]+(high?'　雲の下まで降りると体験できます':''),2);
   }
   shipView(inside){
@@ -2220,7 +2220,7 @@ export class Roam{
       this.market.workHere==='果樹園'?'ミノリの果樹園':p.guide?.survey?p.guide.name+'へ':p.guide?.yard?hostName(p.guide.home)+'へ':
       p.lift?'上昇気流':p.perch&&p.grounded?'木の上で休憩中':p.floating?'遊泳中':this.world.scene.userData.cloud>.15?'雲の中':
       p.y>=MAX_ALT-.5?'宇宙の入口':p.y>80000?'星の海':p.y>50000?'中間圏':
-      this.nest.safe?this.nest.title:p.y>11000?'成層圏':p.y>310?'雲の上':place(p.x,p.z);
+      this.nest.safe?this.nest.title:p.y>11000?'成層圏':p.y>=lowCloudTop?'低い雲の上':place(p.x,p.z);
     const onDeck=ride&&!vessel&&!this.indoor;
     const motion=onDeck&&(ride.port?'着陸中':ride.hold?'空中で停留中':!ride.courseName?'飛行船の上':
       !ride.route&&Math.abs(ride.v)<.05?'風で'+ride.courseName+'へ':ride.courseName+'へ航行中');
@@ -2418,6 +2418,7 @@ export class Roam{
     // route is flying. Then the camera can look around independently.
     if(follow.firstPerson&&!route&&!p.boat&&!ctrl.flip?.running)p.heading-=follow.lookTurn;
     const previousWing=p.grounded||p.jump.jumping?null:p.wing;
+    const previousAltitude=p.y;
     if(p.boat){
       if(route||p.autoClimb)this.endBoat();
       else if(jumpPressed){
@@ -2456,9 +2457,9 @@ export class Roam{
     }
     this.boatRig.update(p,this.nest.moored);
     if(p.autoClimb)up=1;
-    if(!this.sawCloudTop&&p.y>=310&&p.rise>0&&!p.grounded&&!p.skis){
+    if(!this.sawCloudTop&&previousAltitude<lowCloudTop&&p.y>=lowCloudTop&&p.rise>0&&!p.grounded&&!p.skis){
       this.sawCloudTop=true;
-      this.toast(p.autoClimb?'雲を抜けたよ！　宇宙の入口まで自動上昇中':'雲を抜けたよ！　上昇を続けると高度100 kmへ',3);
+      this.toast(p.autoClimb?'低い雲を抜けたよ！　宇宙の入口まで自動上昇中':'低い雲を抜けたよ！　上昇を続けると高度100 kmへ',3);
     }
     if(!this.sawSpace&&p.y>=MAX_ALT-.5&&!p.grounded){
       this.sawSpace=true;

@@ -9,24 +9,27 @@ export let japan=null;
 export function selectJapan(map){japan=map}
 export const beyondValley=(x,z)=>Math.max(Math.abs(x)-VALLEY_X,Math.abs(z)-VALLEY_Z);
 export const MAX_ALT=100000, WATER_Y=.04;
-// Above the cloud bank, compress long trips. Keep
+// Heights in metres above sea level. The lower and middle decks sit in
+// the JMA temperate cloud bands (Sendai Observatory, kumo_ws.pdf p. 5).
+export const lowCloudBase=1100,lowCloudTop=1900;
+// Travel acceleration is independent of the height of the clouds. Keep
 // rise in local control units so braking, flaps and stick response stay
 // predictable even after a dive from the edge of space.
-const cloudTop=260,scaleLength=64,maxScale=420;
-const speedLimitHeight=cloudTop+scaleLength*(maxScale-1);
-const speedLimitLocal=cloudTop+scaleLength*Math.log(maxScale);
-export const altitudeScale=y=>1+Math.min(maxScale-1,Math.max(0,y-cloudTop)/scaleLength);
+const speedRampHeight=260,scaleLength=64,maxScale=420;
+const speedLimitHeight=speedRampHeight+scaleLength*(maxScale-1);
+const speedLimitLocal=speedRampHeight+scaleLength*Math.log(maxScale);
+export const altitudeScale=y=>1+Math.min(maxScale-1,Math.max(0,y-speedRampHeight)/scaleLength);
 // Integrate the inverse speed scale once. Flight and free fall both use
 // this coordinate, so a dropped fish can reach the river before Miaowl.
 export function localHeight(y){
-  if(y<=cloudTop)return y;
+  if(y<=speedRampHeight)return y;
   if(y>=speedLimitHeight)return speedLimitLocal+(y-speedLimitHeight)/maxScale;
-  return cloudTop+scaleLength*Math.log1p((y-cloudTop)/scaleLength);
+  return speedRampHeight+scaleLength*Math.log1p((y-speedRampHeight)/scaleLength);
 }
 export function worldHeight(h){
-  if(h<=cloudTop)return h;
+  if(h<=speedRampHeight)return h;
   if(h>=speedLimitLocal)return speedLimitHeight+(h-speedLimitLocal)*maxScale;
-  return cloudTop+scaleLength*Math.expm1((h-cloudTop)/scaleLength);
+  return speedRampHeight+scaleLength*Math.expm1((h-speedRampHeight)/scaleLength);
 }
 export const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export const smooth=t=>(t=clamp(t,0,1),t*t*(3-2*t));
@@ -39,7 +42,7 @@ function descentSpeed(p,rate,floor,boost){
   const fallen=Math.max(0,p.descentFrom-p.y);
   const speed=Math.min(rate,-p.rise)*scale*(1+.2*fallen/MAX_ALT);
   const room=Math.max(0,p.y-floor-(dive?170:260));
-  const approach=rate+(dive?.035:.012)*room**1.5;
+  const approach=rate+(dive?.035:.020)*room**1.5;
   return Math.min(speed,approach);
 }
 export const seasons=[
@@ -601,9 +604,8 @@ export class Soar{
     if(this.floating)acceleration=fast?4.8:2.55;
     if(j.jumping)acceleration=fast?7.8:4.1;
     let speed=(this.cruise?1:forward)*acceleration;
-    const rate=fast?10:6;
-    const diveRate=fast?48:36;
-    let vs=this.diving?-diveRate:this.autoClimb?18:up*rate;
+    const trimRate=fast?10:6;
+    const diveRate=fast?64:48;
     // Tuck into a near-vertical dive, retaining a little steering authority.
     if(this.diving)speed*=.18*diveRate/acceleration;
     // Limit the vertical component of stick flight, retaining the selected
@@ -612,16 +614,22 @@ export class Soar{
     // Allow room to move and land on the envelope at the flight ceiling.
     const overhead=vessel&&vessel.y>MAX_ALT-34?clamp((53-Math.hypot(vessel.x-this.x,vessel.z-this.z))/21,0,1)*34:0;
     const ceiling=MAX_ALT+overhead;
+    if(pitching&&pitch>0)pitch*=clamp((ceiling-this.y)/(overhead?2:2*altitudeScale(this.y)),0,1);
+    const sign=Math.sign(this.diving?-1:pitching?pitch:up);
+    if(sign<0&&this.verticalDirection!==sign)this.descentFrom=this.y;
+    // Keep taps precise at any altitude. Shed the sustained extra speed
+    // on release or reversal, before smoothing the next input.
+    if(!q&&!j.jumping&&!this.diving&&this.heldVertical>.4&&sign!==this.verticalDirection)
+      this.rise=clamp(this.rise,-trimRate,trimRate);
+    this.heldVertical=sign&&sign===this.verticalDirection?this.heldVertical+dt:0;
+    this.verticalDirection=sign;
+    const rate=trimRate*(1+smooth((this.heldVertical-.4)/.3));
+    let vs=this.diving?-diveRate:this.autoClimb?27:up*rate;
     if(pitching){
-      if(pitch>0)pitch*=clamp((ceiling-this.y)/(overhead?2:2*altitudeScale(this.y)),0,1);
       const factor=Math.min(1,rate/Math.max(.01,Math.abs(acceleration*Math.sin(pitch))));
       speed*=Math.cos(pitch)*factor;
       vs=acceleration*Math.sin(pitch)*factor;
     }
-    const sign=Math.sign(vs);
-    if(sign<0&&this.verticalDirection!==sign)this.descentFrom=this.y;
-    this.heldVertical=sign&&sign===this.verticalDirection?this.heldVertical+dt:0;
-    this.verticalDirection=sign;
     const column=thermalAt(this.x,this.z);
     if(this.skipLift!==column)this.skipLift=null;
     if(column&&(up<0||this.diving))this.skipLift=column;
@@ -797,6 +805,9 @@ export class Soar{
           step=clamp(step,-cap,cap);
         }
       }
+      // Ease back to the original landing speed in the last few metres.
+      if(landing&&!this.diving&&step<0)
+        step=Math.max(step,-(trimRate+Math.max(0,fromY-clearance-3)*1.5)*dt);
       if(floor>250){
         const room=Math.max(0,fromY-clearance-4);
         step=clamp(step,-(rate+room*2)*dt,(rate+room*4)*dt);
@@ -807,7 +818,10 @@ export class Soar{
           // Brake before crossing the deck, including a high-speed dive.
           // The full-size airship and balloon fit inside this slow zone.
           const gap=Math.max(0,Math.abs(this.y-vessel.y)-42);
-          const pace=(this.diving?12:rate)+gap*1.5+Math.max(0,lateral-460)*.9;
+          // Keep the approach slow, but let a departing bird accelerate clear of the hull.
+          const away=(this.y-vessel.y)*Math.sign(step);
+          const deckRate=mix(trimRate,rate,smooth(Math.max((away-4)/12,(lateral-100)/60)));
+          const pace=(this.diving?12:deckRate)+gap*1.5+Math.max(0,lateral-460)*.9;
           step=clamp(step,-pace*dt,pace*dt);
         }
       }
