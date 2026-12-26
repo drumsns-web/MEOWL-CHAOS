@@ -71,7 +71,7 @@ export function monuments(project,height){
    if(q.id===450&&Number.isFinite(q.base)){
     const shore=Math.hypot(x-q.x-160,z-q.z-145);
     h+=(q.base-h)*smooth((127-shore)/53);
-   }else if((q.regional||q.venue)&&Number.isFinite(q.base)&&q.id!==453){
+   }else if((q.regional||q.venue||q.id===310)&&Number.isFinite(q.base)&&q.id!==453){
     h+=(q.base-h)*smooth((q.range*1.14-d)/(.32*q.range));
    }else if(q.id===307&&Number.isFinite(q.base))h+=(q.base-h)*smooth((119-d)/36);
    else if(q.id===227&&Number.isFinite(q.base)){
@@ -89,6 +89,10 @@ export function monuments(project,height){
    if(q.id===227){
     const u=dx*.9737-dz*.228,v=dx*.228+dz*.9737;
     return (u>-43-r&&u<166+r&&Math.abs(v)<70+r)||(Math.abs(u)<44+r&&Math.abs(v-162)<55+r);
+   }
+   if(q.id===310){
+    const u=dx*.92866-dz*.37092,v=dx*.37092+dz*.92866;
+    return u>-47-r&&u<78+r&&Math.abs(v)<108+r;
    }
    if(q.id===305)return Math.abs(dx*.9664+dz*.2571-15)<42+r&&Math.abs(dz*.9664-dx*.2571)<171+r;
    return dx*dx+dz*dz<(q.range+r)**2;
@@ -129,6 +133,12 @@ export function monuments(project,height){
  }
  function attach(scene,soft,tintLandmark){
   low=soft;
+  function release(q){
+   if(q.id===301)delete scene.userData.skyTree;
+   if(q.id===302)delete scene.userData.redTower;
+   q.people?.dispose();q.people=null;
+   q.root.removeFromParent();q.root.children[0].geometry.dispose();q.root=q.sample=null;
+  }
   return p=>{
    for(const q of all){
     // Keep skyline silhouettes at long range. Small sites need only
@@ -136,9 +146,13 @@ export function monuments(project,height){
     const limit=(q.regional||q.venue)&&q.h<90
      ?(soft?1400:5400)+q.range*2
      :soft?2800:q.id===301||q.id===302?19700:12500;
-    const draw=Math.hypot(q.x-p.x,q.z-p.z,q.base-p.y)<limit+(q.root?.parent===scene?240:0);
-    if(draw){
-     if(!q.root)make(q,low);
+    const d=Math.hypot(q.x-p.x,q.z-p.z,q.base-p.y);
+    if(d<limit+(q.root?.parent===scene?240:0)){
+     // Keep the same skyline at a distance but omit fine mullions and vents.
+     // Separate thresholds prevent rebuilds while hovering near the boundary.
+     const compact=low||((q.id===227||q.id===310)&&d>(q.root&&!q.compact?1840:1560));
+     if(q.root&&compact!==q.compact)release(q);
+     if(!q.root)make(q,compact);
      if(q.root.parent!==scene){tintLandmark?.(q.root);scene.add(q.root)}
      if(!soft&&q.id===307){
       const near=Math.hypot(q.x-p.x,q.z-p.z,q.base-p.y)<385;
@@ -148,12 +162,7 @@ export function monuments(project,height){
      if(q.id===301)scene.userData.skyTree=q.root.position;
      if(q.id===302)scene.userData.redTower=q.root.position;
      q.root.visible=true;
-    }else if(q.root?.parent===scene){
-     if(q.id===301)delete scene.userData.skyTree;
-     if(q.id===302)delete scene.userData.redTower;
-     q.people?.dispose();q.people=null;
-     q.root.removeFromParent();q.root.children[0].geometry.dispose();q.root=q.sample=null;
-    }
+    }else if(q.root?.parent===scene)release(q);
    }
   };
  }
@@ -187,6 +196,7 @@ function roofIndex(geo){
  };
 }
 function make(q,low){
+ q.compact=low;
  const g=q.root=new T.Group();
  if(q.venue)drawVenue(g,q,low);else if(q.regional)drawLandmark(g,q,low);else if(q.metro)drawTokyo(g,q,low);else if(q.h)spire(g,q);else fort(g,q);
  bake(g,true,true);

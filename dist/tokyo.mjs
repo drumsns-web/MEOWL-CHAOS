@@ -14,7 +14,8 @@ export const tokyoSites=[
  [307,'渋谷スクランブル交差点',35.65949,139.70056,'渋谷区 ハチ公前 駅前 QFRONT センター街 スクランブル交差点 SHIBUYA',54,83,[99,62,77]],
  [308,'SHIBUYA109',35.65944,139.699028,'渋谷区 渋谷109 渋谷１０９ 道玄坂 マルキュー',51,48,[144,-6,47]],
  [309,'渋谷スクランブルスクエア',35.65846,139.70234,'渋谷区 渋谷駅 SHIBUYA SKY 渋谷スカイ',229.7,67,[-338,105,154]],
- [227,'東京都庁第一本庁舎',35.68952,139.69169,'新宿区 西新宿 都庁 都民広場 東京都庁舎',243.4,192,[358,80,222]]
+ [310,'国会議事堂',35.67583,139.74486,'千代田区 永田町 衆議院 参議院 国会 議事堂 NATIONAL DIET BUILDING',65.45,137,[237,-32,91]],
+ [227,'東京都庁第一本庁舎',35.68952,139.69169,'新宿区 西新宿 都庁 都民広場 東京都庁舎',243.4,219,[352,95,192]]
 ];
 const pi=Math.PI,tau=2*pi,white=0xf4f5f2,silver=0xc6d1d5,steel=0x8393a1,slate=0x405061,navy=0x293847,glass=0x466678,red=0xf04a1e;
 const vec=(...a)=>new T.Vector3(...a),up=vec(0,1,0);
@@ -181,49 +182,282 @@ function bevel(g,c,x,z,b,t,w,d,clip){
  shape(g,edge,c,x,(t+b)*.5,z,1,t-b,1);
  return (y,h,col=silver,k=1.012)=>shape(g,edge,col,x,y,z,k,h,k);
 }
+// Thin facade inlays are batched by colour before the site's final bake.
+// Each panel is upright, so it never adds a ledge to the landing surface.
+function facadePanels(g){
+ const batches=new Map();
+ function wall(x,z,nx,nz){
+  return (color,u,y,w,h,offset=.065)=>{
+   if(!batches.has(color))batches.set(color,{p:[],idx:[]});
+   const {p,idx}=batches.get(color),i=p.length/3;
+   const X=x+nx*offset+nz*u,Z=z+nz*offset-nx*u,a=nz*w/2,b=-nx*w/2;
+   p.push(X-a,y-h/2,Z-b,X+a,y-h/2,Z+b,X+a,y+h/2,Z+b,X-a,y+h/2,Z-b);
+   idx.push(i,i+1,i+2,i,i+2,i+3);
+  };
+ }
+ function finish(){
+  for(const [color,{p,idx}] of batches){
+   const geo=new T.BufferGeometry();
+   geo.setAttribute('position',new T.Float32BufferAttribute(p,3));
+   geo.setIndex(idx);geo.computeVertexNormals();
+   shape(g,geo,color,0,0,0,1,1,1);
+  }
+ }
+ return {wall,finish};
+}
+
 function cityHall(g,low){
- // Main office: recessed glazing, vertical piers, setback octagonal crowns.
- function grid(x,z,b,t,w,d,clip,pitch=4.1){
-  const row=bevel(g,0x617381,x,z,b,t,w,d,clip);
-  for(let y=b+pitch*.36;y<t-.8;y+=pitch)row(y,1.55,0xb7b9b8);
-  row(t-.8,1.6,0xd7d4cb,1.025);
-  for(const s of [-1,1])for(const a of [0,1]){
-   const length=(a?w:d)-2*clip,n=Math.round(length/(low?6:3.2));
-   for(let i=0;i<=n;i++){
-    const v=length*(i/n-.5),wide=i%4===0||i===n;
-    box(g,wide?0xd6d3c9:0xbcbfc1,x+(a?v:s*w*.5),(b+t)/2,z+(a?s*d*.5:v),
-     a?(wide?1.45:.6):.96,t-b,a?.96:(wide?1.45:.6));
+ const {wall,finish}=facadePanels(g);
+ const pale=0xe2dfd8,granite=0xc3c3c1,deep=0x374255,grey=0x878996;
+ const panes=[0x506881,0x425564,0x63798b,0x40536b],signs=[-1,1];
+ // Local +X faces the plaza. Group the windows into paired storeys,
+ // leaving narrow stone piers and recessed mechanical floors.
+ function lattice(x,z,nx,nz,b,t,w,cols,rows,style=0){
+  const pane=wall(x,z,nx,nz),pitch=(t-b)/rows;
+  const bays=low?Math.ceil(cols/2):cols;
+  for(let j=0;j<rows;j++){
+   const y=b+pitch*(j+.5),vent=style===1&&(j%8===0||j===rows-1);
+   const blocks=low?1:bays,step=w/blocks;
+   for(let k=0;k<blocks;k++){
+    const u=(k+.5)*step-w/2;
+    const c=vent?deep:panes[(k*3+j+Math.floor(j/3))%4];
+    pane(c,u,y,step*(vent?.59:style===1?.87:.91),pitch*(vent?.39:style===1?.76:.58));
+   }
+   if(!low&&!vent&&style!==1)pane(0x8ca0ad,0,y+.17*pitch,w-.3,.29,.105);
+   if(!low&&j%2===1)pane(grey,0,y-pitch*.43,w,.19,.12);
+  }
+  for(let i=0;i<=bays;i+=low?1:2){
+   const u=w*(i/bays-.5);
+   pane(pale,u,(b+t)/2,i%4===0?.73:.36,t-b,.14);
+  }
+ }
+ function office(x,z,b,t,w,d,rows){
+  box(g,granite,x,(b+t)/2,z,w,t-b,d);
+  for(const s of signs){
+   lattice(x+s*w/2,z,s,0,b+.5,t-.8,d-1,Math.round(d/3),rows);
+   lattice(x,z+s*d/2,0,s,b+.5,t-.8,w-1,Math.round(w/3),rows);
+  }
+  box(g,pale,x,t-.46,z,w+.4,.92,d+.4);
+ }
+ // Recessed central block and the low entrance podium.
+ office(0,0,-5,25,62,121,7);
+ box(g,granite,0,85,0,32,120,68);
+ for(const s of signs){
+  const x=16*s;
+  lattice(x,0,s,0,25,144,46,16,27,1);
+  for(let i=-2;i<=2;i++)box(g,pale,x,84.5,i*10.8,.77,119,1.02);
+  for(const y of [42,77,112,143])box(g,pale,x,y,0,.81,1.32,46);
+ }
+ box(g,pale,0,144.4,0,32.8,1.2,68);
+ box(g,deep,31.2,7.8,0,.6,15.5,48);
+ for(let i=-5;i<=5;i++)box(g,pale,33,7.7,i*4.45,4,15.4,1);
+ box(g,granite,33.8,16,0,6.8,1.3,50);
+ for(let i=0;i<5;i++)box(g,silver,37+i*1.1,.68-i*.14,0,1.2,1.48-i*.28,42);
+ for(const side of signs){
+  const z=32*side;
+  // The shaft has a cross-shaped footprint. The wide office bays stop
+  // below the observation floor, exposing four tall granite spines.
+  bevel(g,deep,0,z,24.9,205,31,31,8.5);
+  for(const [nx,nz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const outward=nz===side,inward=nz===-side;
+   const b=inward?145:25,d=outward?25.3:inward?19.5:24.3;
+   const end=inward?185:183,mid=(b+end)/2;
+   const thick=d-12,span=inward?15:19.8;
+   box(g,granite,nx*(d-thick/2),mid,z+nz*(d-thick/2),nx?thick:span,end-b,nx?span:thick);
+   lattice(nx*d,z+nz*d,nx,nz,b+.7,end-.5,span-1,6,inward?9:35);
+   for(const s of signs){
+    const X=nx*d+nz*s*(span/2-.38),Z=z+nz*d-nx*s*(span/2-.38);
+    box(g,pale,X,mid,Z,.86,end-b,.86);
+    if(!low){
+     lattice(X-nx*4.45+nz*s*.38,Z-nz*4.45-nx*s*.38,nz*s,-nx*s,b+.5,end-.5,7.4,3,inward?9:35);
+    }
+   }
+   box(g,granite,nx*16.4,192,z+nz*16.4,nx?5.6:12.6,32,nx?12.6:5.6);
+   lattice(nx*19.2,z+nz*19.2,nx,nz,end,207.8,12.3,4,6);
+  }
+  // Slim octagonal crowns. Each recessed equipment bay faces diagonally,
+  // with an exposed frame, a dark back wall and offset microwave dishes.
+  const tier=bevel(g,0x626877,0,z,201,233,28.8,28.8,10.4);
+  tier(202,1.4,deep,1.043);
+  tier(232,1.8,pale,1.035);
+  for(const sx of signs)for(const sz of signs){
+   const nx=sx*Math.SQRT1_2,nz=sz*Math.SQRT1_2,a=Math.atan2(nx,nz);
+   const block=(c,u,y,r,w,h,d)=>box(g,c,(nx*r+nz*u)*.9,y,z+(nz*r-nx*u)*.9,w*.9,h,d*.9,0,a);
+   block(pale,0,114,20,8.1,190,3.2);
+   block(grey,0,114,21.7,4.3,187,.21);
+   block(granite,0,114,21.84,3.45,187,.23);
+   if(!low){
+    for(const s of signs)block(0x757d84,s*3.6,114,21.67,.47,184,.16);
+    const joint=wall(nx*19.8,z+nz*19.8,nx,nz);
+    for(let j=0;j<40;j++)joint(0xa4a6a8,0,30+j*4.47,3.1,.18);
+    for(let j=0;j<3;j++)block(0x767d81,0,200+j*1.17,21.99,2.3,.56,.1);
+   }
+   block(0x253142,0,218,14.52,14.5,25,.5);
+   block(0x757f8a,0,229.6,15,11,.62,.7);
+   for(const s of signs){
+    block(0x8c9199,s*7.1,217,15.9,3.5,32,4.3);
+    block(pale,s*5.51,218,18.07,.62,27,.55);
+    lattice(nx*16.245+nz*s*6.45,z+nz*16.245-nx*s*6.45,nx,nz,202,232,2.39,1,10);
+   }
+   block(pale,0,231.9,16.37,18,2.3,4.4);
+   block(slate,0,232.2,18.62,12,.75,.2);
+   for(const [u,y,r] of [[-2.6,226,1.14],[1.9,226,1.39],[-.65,222.8,1.48],[2.5,220,.92]]){
+    if(low&&r<1)continue;
+    block(grey,u,y,15.3,.65,1.13,1.6);
+    shape(g,dish,white,nx*14.88+nz*u,y,z+nz*14.88-nx*u,r,r,.61,0,a);
    }
   }
- }
- box(g,steel,0,-2,0,73,12,136);
- grid(0,0,4,33,72,135,4);
- grid(0,0,33,145,56,117,8);
- for(const s of [-1,1]){
-  const z=32*s;
-  grid(0,z,145,197,56,53,9);
-  grid(0,z,197,228,49,48,8);
-  grid(0,z,228,242,42,42,8,6);
-  barrel(g,slate,0,z,242,15,1.4,15,8);
-  for(const side of [-1,1]){
-   box(g,silver,27*side,90,z,5,115,12);
-   box(g,slate,29.6*side,91,z,.6,107,4);
+  for(const s of signs){
+   lattice(s*14.4,z,s,0,208,231,3.9,1,8);
+   lattice(0,z+s*14.4,0,s,208,231,3.9,1,8);
   }
-  grid(0,s*58,33,118,31,9,2);
+  tier(233.7,1.4,grey,.94);
+  barrel(g,slate,0,z,234.4,9.7,1.2,9.7,8);
+  for(const s of signs)box(g,granite,3*s,236,z+4,4,2.3,4);
+  for(let i=0;i<5;i++)barrel(g,i%2?white:0xaf2d21,0,z,235.6+1.56*i,1.52-i*.22,1.56,1.3-i*.22,6);
+  if(!low)for(const s of signs)barrel(g,grey,s*1.42,z,235.6,.14,6.3,.1,5);
  }
- // Plaza, curving assembly galleries and the stepped second office.
- barrel(g,steel,81,0,-6,55,6.5,55,48);
- for(const r of [45,31,18])barrel(g,r===31?steel:silver,81,0,0,r,1-r*.01,r,48);
+ // A fan of steps, curved galleries and colonnades around Citizens' Plaza.
+ barrel(g,0x868b90,81,0,-5,56,5.31,56,48);
+ for(const [r,y,c] of [[48,.36,granite],[44,.41,grey],[42.5,.46,0xc8c1b4],[31,.51,granite],[29.8,.56,0xc8c1b4],[14,.61,grey],[12.6,.66,granite]])
+  barrel(g,c,81,0,.26,r,y-.26,r,48);
  for(let i=-8;i<=8;i++){
   const a=i*pi/17,x=77+60*Math.cos(a),z=60*Math.sin(a);
   box(g,glass,x,10,z,15,21,12,0,-a);
   for(const y of [2,8,15,21])box(g,silver,x,y,z,16,1.4,13,0,-a);
+  for(const b of [-.25,.25]){
+   const u=a+b*pi/17;
+   box(g,granite,77+51*Math.cos(u),10,51*Math.sin(u),1.4,20,1.4,0,-u);
+  }
  }
- grid(137,0,0,39,41,53,7);
- grid(0,162,-5,52,66,101,4);
- for(let i=0;i<4;i++)grid(0,127+i*23,52,163.3-23*i,49,23,3);
+ for(const s of signs){
+  box(g,0x6e787c,57,8,s*59,71,4,7);
+  box(g,granite,57,10,s*59,71,1,8);
+  for(let i=0;i<6;i++)box(g,granite,34+10*i,2.5,s*59,1.8,7,2.5);
+  box(g,0x556b4e,53,.4,s*36,18,1.1,4);
+ }
+ office(137,0,0,39,40,53,8);
+ // Keep the stepped silhouette of the neighbouring south office.
+ office(0,162,-5,52,66,101,11);
+ for(let i=0;i<4;i++)office(0,127+i*23,52,163.3-23*i,49,23,24-i*5);
+ finish();
  turn(g,.23);
 }
+const dish=new T.SphereGeometry(1,8,6);
+
+// National Diet Building. The entrance faces the approach from the east.
+// The two courts are open all the way to the ground between the wings.
+function diet(g,low){
+ const {wall,finish}=facadePanels(g);
+ const stone=0xd3caba,trim=0xeee5d6,plinth=0xa89f94,roof=0x948e85,
+  shadow=0x4e4d4b,bronze=0x596e68,signs=[-1,1];
+ function wing(x,z,w,d,h,front,side){
+  box(g,stone,x,h/2-1,z,w,h+2,d);
+  box(g,plinth,x,1.4,z,w+.5,3,d+.5);
+  box(g,trim,x,6.6,z,w+.58,.6,d+.58);
+  box(g,trim,x,h-1.02,z,w+1.2,.9,d+1.2);
+  box(g,roof,x,h+.04,z,w-1.9,.14,d-1.9);
+  function bays(nx,nz,width,count){
+   const pane=wall(x+nx*w/2,z+nz*d/2,nx,nz);
+   const pitch=(width-3)/count,rise=h-10;
+   for(let j=0;j<count;j++){
+    const u=(j+.5-count/2)*pitch;
+    pane(shadow,u,7.6+rise*.5,pitch*.54,rise);
+    pane(bronze,u,7.6+rise*.49,pitch*.43,rise*.88,.096);
+    pane(stone,u,7.6+rise*.49,pitch*.56,.81,.125);
+    if(!low){
+     pane(plinth,u,4.47,pitch*.58,2.06);
+     pane(shadow,u,4.47,pitch*.46,1.6,.11);
+     pane(trim,u,7.6+rise*.5,.16,rise,.13);
+    }
+   }
+  }
+  for(const s of signs){bays(0,s,w,front);bays(s,0,d,side)}
+ }
+ function portico(x,z,w,h,count){
+  box(g,shadow,x,h*.52,z,w,h*.92,1.5);
+  if(!low)for(let i=0;i<count-1;i++){
+   const u=x+(w-2)*((i+.5)/(count-1)-.5);
+   box(g,0x354444,u,h*.62,z+.8,3.44,h*.44,.25);
+   box(g,plinth,u,h*.66,z+.95,3.44,.32,.13);
+   box(g,bronze,u,h*.62,z+.95,.21,h*.44,.15);
+  }
+  for(let i=0;i<count;i++){
+   const u=x+(w-2)*(i/(count-1)-.5);
+   barrel(g,trim,u,z+1.54,3.45,1.03,h-5,.87,low?6:12);
+   for(const y of [3.45,h-1.7])box(g,stone,u,y,z+1.54,2.36,1.07,2.36);
+  }
+  box(g,stone,x,h-.63,z+.8,w+2,2,5.4);
+  box(g,trim,x,h+.36,z+.9,w+3,.55,5.8);
+  for(let i=0;i<9;i++)box(g,plinth,x,1.59-i*.18,z+3.5+i*.67,w+2,3.48-i*.36,1);
+ }
+ wing(0,-31.7,205.16,23.6,18.75,40,5);
+ wing(0,12.4,205.16,18.2,19.4,42,4);
+ wing(0,-4,29,74,25.1,6,14);
+ for(const s of signs){
+  const x=s*85.3;
+  wing(x,-3,34.56,77,20.6,7,15);
+  wing(x,25.3,35.16,21,23.1,7,4);
+  portico(x,35.7,25.1,18,6);
+  box(g,roof,x,21,-6,27,1.2,43);
+  box(g,bronze,x,22.2,-6,20,1.4,32);
+  for(let k=-4;k<=4;k++)box(g,plinth,x,22.94,-6+k*3.6,20.3,.18,.36);
+  // Projecting committee rooms break up the long porticoes.
+  wing(s*39,15,13,19,20,3,4);
+  for(let k=0;k<8;k++)box(g,trim,s*(47.1+k*2.59),12.4,21.7,1.15,11.25,1.28);
+ }
+ wing(0,27.2,40.6,26,25.9,8,5);
+ portico(0,40.1,31,22.1,6);
+ for(const x of [-6,0,6])box(g,bronze,x,7.25,40.95,4.55,8.08,.45);
+ // The square lantern has a high colonnade below a stepped stone pyramid.
+ wing(0,0,28,28,30.8,6,6);
+ box(g,shadow,0,39.5,0,22.4,17.5,22.4);
+ for(const s of signs){
+  for(const y of [33,44.8]){
+   box(g,plinth,0,y,s*11.25,24,.62,.4);
+   box(g,plinth,s*11.25,y,0,.4,.62,24);
+  }
+  for(const k of [-3,-1,1,3]){
+   box(g,0x736c61,k*2.96,39,s*11.26,.35,12,.5);
+   box(g,0x736c61,s*11.26,39,k*2.96,.5,12,.35);
+  }
+ }
+ for(const x of [-78,78]){
+  barrel(g,steel,x,34,23.1,.126,10.8,.083,6);
+  box(g,white,x+2.1,32.1,34,4.2,2.8,.08);
+  barrel(g,0xb02338,x+2.1,34,31.99,.85,.22,.85,12).rotation.x=pi/2;
+ }
+ for(const s of signs)for(let i=-2;i<=2;i++){
+  const u=i*5.91;
+  for(const [x,z] of [[s*12,u],[u,s*12]]){
+   box(g,stone,x,39,z,2.2,17.5,2.2);
+   box(g,trim,x,46.9,z,2.55,1.2,2.55);
+  }
+ }
+ box(g,stone,0,48.5,0,26.3,2.4,26.3);
+ box(g,trim,0,49.93,0,27.7,.76,27.7);
+ const n=low?9:16,rise=13.33/n;
+ for(let i=0;i<n;i++){
+  const w=25-19*i/(n-1);
+  box(g,i%4?stone:0xc2b8aa,0,50.31+(i+.5)*rise,0,w,rise,w);
+ }
+ box(g,trim,0,64.545,0,5.4,1.81,5.4);
+ // Forecourt, divided drive and clipped lawns.
+ box(g,0xb7ac9d,0,-.22,57,211,.72,38);
+ for(const s of signs)for(const x of [36,63]){
+  box(g,0x7c8c5c,s*x,.24,58,23,.4,27);
+  for(const k of signs)box(g,0x51644b,s*x,.86,58+k*12,22,1.13,1.8);
+  for(let i=0;i<3;i++){
+   const X=s*(x+6.5*(i-1)),z=65+(i%2)*2;
+   barrel(g,0x615344,X,z,.43,.38,4,.32,6);
+   shape(g,dish,i%2?0x61784e:0x425e44,X,4.7+i*.4,z,3.73,3.1+.2*i,3.4);
+   if(!low)shape(g,dish,i%2?0x5b7247:0x526b44,X+1.22,5.46+.45*i,z+1,2.38,2.98,2.24);
+  }
+ }
+ finish();
+ turn(g,pi/2+.38);
+}
+
 function mori(g,low){
  const n=low?20:40;
  barrel(g,0x416378,0,0,-7,39,224,39,n);
@@ -480,5 +714,5 @@ function shibuya(g,low){
  for(const s of [-1,1])barrel(g,0x334e4d,29+s*.16,38.86,3.1,.12,.28,0,6);
 }
 const builders=new Map([[301,skyTree],[302,tokyoTower],[303,mori],[304,cocoon],[305,station],
- [306,dome],[307,shibuya],[308,shibuya109],[309,scrambleSquare],[227,cityHall]]);
+ [306,dome],[307,shibuya],[308,shibuya109],[309,scrambleSquare],[310,diet],[227,cityHall]]);
 export function drawTokyo(g,q,low){builders.get(q.id)(g,low)}
