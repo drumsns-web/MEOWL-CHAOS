@@ -68,4 +68,4 @@ refresh.onclick=async()=>{
 };
 
 // The same 3D world and mechanics are used by both GPU and CPU renderers.
-import('./game.js?v=4.37.1').catch(e=>{console.error(e);document.querySelector('#scene').replaceChildren();document.querySelector('#renderMode').textContent='2.5D互換';document.querySelector('.views')?.remove();document.querySelector('#looks')?.remove();document.querySelector('#soar')?.remove();document.querySelector('#stroll')?.remove();document.querySelector('#japan')?.remove();document.querySelector('#study')?.remove();document.querySelector('#cameraMode').hidden=true;import('./lite.js?v=4.37.1')});
+import('./game.js?v=4.37.2').catch(e=>{console.error(e);document.querySelector('#scene').replaceChildren();document.querySelector('#renderMode').textContent='2.5D互換';document.querySelector('.views')?.remove();document.querySelector('#looks')?.remove();document.querySelector('#soar')?.remove();document.querySelector('#stroll')?.remove();document.querySelector('#japan')?.remove();document.querySelector('#study')?.remove();document.querySelector('#cameraMode').hidden=true;import('./lite.js?v=4.37.2')});

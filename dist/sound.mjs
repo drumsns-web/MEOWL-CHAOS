@@ -1,10 +1,12 @@
 import {island} from './physics.mjs';
-import {clips} from './clips.mjs';
+import {clips,hatchSound} from './clips.mjs';
 import {waterAt} from './action.mjs';
 
 const pref='miaowl-effects-enabled';
 const musicPref='meowl-pool-music';
 const popWindow=.30;
+// AS_819681, in/out travel and the mechanical stop, with short fades.
+const hatchAt={open:[.035,.572,.34],close:[.645,.421,.31],latch:[1.135,1.43,.295]};
 const tricksAt={bonk:[.10,.583],squeak:[1.05,.372],spill:[2,.627],chirp:[2.95,.46],
  slip:[3.9,.525],bubble:[4.85,.488],chime:[5.8,1.084]};
 // [sound, gain, seconds before speech]
@@ -158,6 +160,7 @@ export class GameSound {
     this.ready().then(bank=>{
         if(!bank||this.generation!==generation||!this.enabled||this.phase!=='playing')return;
         this.play('pop',.35,1.22);
+        if(!this.pool)this.hatchLoading??=this.loadHatch();
         if(this.pool){
           this.ambient();
           this.poolLoading??=this.poolAudio();
@@ -361,7 +364,7 @@ export class GameSound {
     this.stopMusic();this.nextPop=0;
     if(this.emergencySpeech){speechSynthesis.cancel();this.emergencySpeech=null}
     this.jet?.stop();
-    this.liftVoice=null;
+    this.liftVoice=this.hatchVoice=null;
     this.paQueue.length=0;this.currentPA=null;
     this.generation++;this.previewTicket++;
     this.cooldown.clear();
@@ -440,8 +443,8 @@ export class GameSound {
 
   endAudition(){this.previewTicket++;this.stopWings()}
 
-  // Each voice plays only its trimmed section of the common PCM buffer.
-  play(name,level=1,rate=1,pan=0,gap=.055,source=name,{preview=false,delay=0,when,elapsed=0}={}){
+  // Each voice plays only its trimmed section of the selected buffer.
+  play(name,level=1,rate=1,pan=0,gap=.055,source=name,{preview=false,delay=0,when,elapsed=0,buffer,clip}={}){
     const ctx=this.context;
     if(!this.enabled||this.failure||!this.bank||!ctx||(this.phase==='paused'&&!preview)||level<=0)return;
     const motor=name==='liftMotor';
@@ -457,10 +460,10 @@ export class GameSound {
     }else if(this.active.size>=10&&!motor&&name!=='liftBrake'&&name!=='impactBuzzer'&&source!=='paVoice'&&source!=='paBell'&&source!=='approachAlarm')return;
     this.cooldown.set(source,now+gap);
     const trick=this.pool&&this.tricks&&tricksAt[name];
-    const [start,duration]=trick||clips[name];
+    const [start,duration]=clip||trick||clips[name];
     const offset=start+(trick?Math.max(0,(this.tricks.duration-7)/2):0);
     const node=ctx.createBufferSource(),gain=ctx.createGain();
-    node.buffer=trick?this.tricks:this.bank;
+    node.buffer=buffer||(trick?this.tricks:this.bank);
     node.playbackRate.value=rate;
     gain.gain.value=loop&&!motor?0:level;
     node.connect(gain);
@@ -490,6 +493,28 @@ export class GameSound {
     this.water=this.play('water');
     this.surf=this.play('surf');
     this.lastWater=this.lastSurf=-1;
+  }
+
+  async loadHatch(){
+    try{
+      const data=Uint8Array.from(atob(hatchSound),c=>c.charCodeAt(0));
+      this.hatchBank=await this.context.decodeAudioData(data.buffer);
+    }catch{} // Optional recording. Keep the other effects available.
+  }
+  hatch(action){
+    if(!this.hatchBank||this.pool||this.phase!=='playing'||!this.enabled)return;
+    const v=this.hatchVoice;
+    if(v&&this.active.has(v)){
+      // Reverse the motor without letting the previous sweep play over it.
+      const now=this.context.currentTime;
+      v.gain.gain.setTargetAtTime(0,now,.009);
+      v.node.stop(now+.045);
+    }
+    const [start,duration,level]=hatchAt[action];
+    const padding=Math.max(0,this.hatchBank.duration-2.625)/2;
+    this.hatchVoice=this.play('hatch',level,1,0,0,'hatch',{
+      buffer:this.hatchBank,clip:[start+padding,duration]
+    });
   }
 
   // Start with the latch, loop only the steady motor and brake on arrival.

@@ -296,10 +296,18 @@ export function gunPassage(craft='balloon'){
  const scene=new T.Group(),hub=scene.platform=group(scene),frame=group(scene);
  scene.lanes=group(scene);
  scene.hatches=[];
- scene.openHatch=(index,dt)=>{
+ scene.hatchIndex=-1;
+ scene.openHatch=(index,dt,sfx)=>{
+  if(dt<=0)return;
+  const previous=scene.hatchIndex;
+  scene.hatchIndex=index;
   for(const [i,hatch] of scene.hatches.entries()){
    const target=i===index?1:0;
+   if(hatch.open===target)continue;
+   if(index!==previous)sfx?.hatch(target?'open':'close');
    hatch.open+=clamp(target-hatch.open,-dt*2.35,dt*2.35);
+   // Only the leaves touching can trigger the latch. A reversal cancels it.
+   if(hatch.open===0)sfx?.hatch('latch');
    const slide=.78*T.MathUtils.smoothstep(hatch.open,0,1);
    hatch.leaves[0].position.x=-slide;
    hatch.leaves[1].position.x=slide;
@@ -1670,6 +1678,8 @@ export class SkyGuard{
   g.prize?.offer();
   if(!a)return;
   if(this.seated&&!g.indoor?.ship&&!this.naval)this.exit();
+  // While seated the corridor stops ticking, but the door closes behind us.
+  if(this.seated&&!this.naval&&g.room.lower)g.room.passage.openHatch(-1,dt,g.sfx);
   this.patrolTick(dt);
   if(this.board&&(g.indoor||g.piloting||g.p.skis||g.p.boat))this.leaveDeck();
   if(this.active&&(a.hyper||Math.hypot(a.x-g.p.x,a.y-g.p.y,a.z-g.p.z)>360||g.indoor&&!g.indoor.ship))

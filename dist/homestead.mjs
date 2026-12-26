@@ -3130,7 +3130,9 @@ export class NestRoom{
   actor.position.set(0,.04*stride*Math.abs(Math.cos(this.walk)),0);
   animate({time:t,phase:this.walk,stride,flight:0,glide:false,flap:0,land:0,action:0,bank:0,dive:0,menu:false,holding:ctrl.holding});
   placeShadow(this.passageShadow,p,p.y,!follow.firstPerson);
-  this.passage.openHatch(at.left<2.85?at.i:-1,dt);
+  // A little extra release distance avoids chatter at the sensor boundary.
+  const range=this.passage.hatchIndex===at.i?3.15:2.85;
+  this.passage.openHatch(at.left<range?at.i:-1,dt,g.sfx);
   if(!this.liftRide){
    this.action=at.lift?{kind:'up',caption:'船室',text:'中央リフトで船室に戻る'}:
     at.left<=2.13?{kind:'mount',i:at.i,caption:'着席',text:podMounts[at.i].name+'銃座に座る'}:null;
