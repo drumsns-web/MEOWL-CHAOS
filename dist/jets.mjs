@@ -1,4 +1,5 @@
 import {jetClips} from './jet-clips.mjs';
+import {seaLevels,seaNames,loadSea} from './sea-sound.mjs';
 import {soundSpeed,jetAccel} from './propulsion.mjs';
 
 // Trim MP3 encoder padding after decoding at the device's sample rate.
@@ -31,7 +32,7 @@ export class JetAudio {
  }
  stop(){
   for(const name of this.voices.keys())this.drop(name,.008);
-  this.launch=this.mach=null;
+  this.aboard=this.launch=this.mach=null;
   this.fired=null;
  }
  play(name,volume,offset=0,tau=.16){
@@ -85,7 +86,34 @@ export class JetAudio {
   if(now-(this.fired??-10)<1.6)return;
   if(this.play('burst',inside?.28:.36,0,.004))this.fired=now;
  }
- update(a,inside,night,delay){
+ seaMix(boat,inside,now,duck){
+  if(!boat){
+   if(this.aboard)for(const name of seaNames)this.drop(name,.09);
+   this.aboard=null;
+   return 1;
+  }
+  if(this.aboard!==boat){
+   this.aboard=boat;
+   this.seaStart=now;this.nextSea=now;
+   this.seaLoading??=loadSea(this.sfx.context,this.buffers).catch(()=>{this.seaLoading=null});
+  }
+  if(now>=this.nextSea){
+   this.nextSea=now+.06;
+   const mix=seaLevels(boat,now-this.seaStart,inside);
+   const volume=(this.sfx.jetVolume??60)/60;
+   for(const name of seaNames){
+    const motor=name==='slow'||name==='drive';
+    const level=mix[name]*duck*(motor?volume:1);
+    // The wake takes a little longer to settle than the motor.
+    const tau=motor?.13:name==='swell'&&Math.abs(boat.speed)<5?.54:.24;
+    const voice=this.play(name,level,0,tau);
+    if(motor&&voice)voice.node.playbackRate.setTargetAtTime(mix.rate,now,.18);
+   }
+   this.jetBlend=mix.jet;
+  }
+  return this.jetBlend;
+ }
+ update(a,inside,night,delay,boat=null){
   const fx=this.sfx;
   if(!a||!fx.context||!fx.enabled||fx.phase!=='playing'||fx.failure)return this.stop();
   this.load();
@@ -118,7 +146,9 @@ export class JetAudio {
   const idle=a.port?0:Math.round(20*Math.min(1,Math.abs(a.v)/75))/20;
   // Leave room for the radio voice and the onset of the ignition burst.
   const duck=fx.paVolume!==0&&fx.currentPA?.until>now ? .56 : 1;
-  this.cruiseMix(inside,night,idle,flight,duck);
+  // Only the jets take over from the marine engine at high speed.
+  const blend=this.seaMix(boat,inside,now,duck);
+  this.cruiseMix(inside,night,idle*blend,flight*blend,duck);
  }
  cruiseMix(inside,night=false,idle=1,flight=0,duck=1){
   const bed=(.134*idle+.115*flight)*duck*((this.sfx.jetVolume??60)/60);

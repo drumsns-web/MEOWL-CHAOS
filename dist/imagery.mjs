@@ -108,7 +108,20 @@ function shadows(urban,country,scenery){
  }
  return {tick,map,center};
 }
-export function flightImagery(urban,country,scenery){
+// Differentiate the Japan projection at the current location. Matrix entries
+// convert metres east/south back to fractional zoom-12 tiles, including yaw.
+export function photoFrame(tile,project,origin,axes){
+ const k=128;
+ const grid=frame(tile.x*k,tile.y*k,project,19);
+ const a=grid.at(0,0),u=grid.at(1,0),v=grid.at(0,1);
+ const dx=u.x-a.x,dz=u.z-a.z,ex=v.x-a.x,ez=v.z-a.z;
+ const det=(dx*ez-ex*dz)*k;
+ origin.set(a.x,a.z);
+ axes.set(ez/det,-ex/det,-dz/det,dx/det);
+}
+
+export function flightImagery(urban,country,scenery,project){
+ const origin=new T.Vector2(),axes=new T.Vector4();
  const coarse=layer(12),mid=layer(14),fine=layer(16),layers=[coarse,mid,fine];
  const shade=shadows(urban,country,scenery);
  const at=new T.Vector2(),active=new Map(),failed=new Map();
@@ -156,6 +169,7 @@ export function flightImagery(urban,country,scenery){
   if(now-last<210)return;
   if(prev)velocity=Math.hypot(p.x-prev.x,p.z-prev.z)*1000/Math.max(1,now-last);
   last=now;prev={x:p.x,z:p.z};at.set(tile.x-ox,tile.y-oy);
+  photoFrame(tile,project,origin,axes);
   queue=[];wanted=new Set();
   const keep=new Set();
   for(const [id,until] of failed)if(until<=now)failed.delete(id);
@@ -199,45 +213,104 @@ export function flightImagery(urban,country,scenery){
   const slots=Math.min(2,4-active.size);
   for(let i=0;i<slots&&queue.length;i++)load(queue.shift());
  }
- function shader(s){
-  Object.assign(s.uniforms,{aerialFar:{value:coarse.map},aerialMid:{value:mid.map},stampMid:{value:mid.stamps},aerialNear:{value:fine.map},
-    surfaceMap:{value:country.mask},surfaceMarks:{value:country.stamps},waveTime:country.clock,
-    shadeTex:{value:shade.map},shadeOrigin:{value:shade.center},
-    stampFar:{value:coarse.stamps},stampNear:{value:fine.stamps},flightTile:{value:at},usePhoto:strength});
-  s.vertexShader='attribute vec2 aerial; varying vec2 tileUV;\n'+s.vertexShader.replace('#include <begin_vertex>',
-    '#include <begin_vertex>\n tileUV=aerial;');
-  s.fragmentShader=`
+ // Ground, roofs and walls use the same cached photo, tile validity and fade.
+ const photoUniforms={aerialFar:{value:coarse.map},aerialMid:{value:mid.map},aerialNear:{value:fine.map},
+   stampFar:{value:coarse.stamps},stampMid:{value:mid.stamps},stampNear:{value:fine.stamps},flightTile:{value:at},usePhoto:strength};
+ const tileSource=`
    varying vec2 tileUV;
    uniform vec2 flightTile;
-   uniform sampler2D aerialFar,aerialMid,aerialNear,shadeTex;
-   uniform vec2 shadeOrigin;
+   uniform sampler2D aerialFar,aerialMid,aerialNear;
    uniform vec3 stampFar[16],stampMid[16],stampNear[16];
-   uniform sampler2D surfaceMap;
-   uniform vec3 surfaceMarks[16];
-   uniform float usePhoto,waveTime;
-   vec4 photoTile(vec2 q, sampler2D sheet,vec3 marks[16]){
+   uniform float usePhoto;
+   vec4 photoTile(vec2 q, sampler2D sheet,vec3 marks[16],float blur){
     vec2 t=floor(q),cell=mod(t,4.);
     vec3 m=marks[int(cell.x+4.*cell.y)];
     // Derivatives of wrapped UVs otherwise put a line across wide lakes.
     vec2 dx=dFdx(q)*.177,dy=dFdy(q)*.177;
+    dx.x+=sign(dx.x+.0000001)*blur;dy.y+=sign(dy.y+.0000001)*blur;
     float inset=clamp(3.*max(length(dx),length(dy)),.002,.085);
     vec2 uv=(cell+clamp(fract(q),inset,1.-inset))*.25;
     vec3 rgb=textureGrad(sheet,uv,dx,dy).rgb;
     float valid=1.-step(.5,length(m.xy-t));
     return vec4(rgb,m.z*valid);
    }
-  `+s.fragmentShader.replace('#include <opaque_fragment>',`
+`;
+ const tileMix=`
     vec2 offset=tileUV-flightTile;
-    vec4 basePhoto=photoTile(tileUV,aerialFar,stampFar);
-    vec4 middlePhoto=photoTile(tileUV*4.,aerialMid,stampMid);
-    vec4 nearPhoto=photoTile(tileUV*16.,aerialNear,stampNear);
+    vec4 basePhoto=photoTile(tileUV,aerialFar,stampFar,softness*1.);
+    vec4 middlePhoto=photoTile(tileUV*4.,aerialMid,stampMid,softness*4.);
+    vec4 nearPhoto=photoTile(tileUV*16.,aerialNear,stampNear,softness*16.);
     float radius=length(offset);
     float farMix=(1.-smoothstep(.78,1.5,radius))*basePhoto.a;
     float midMix=(1.-smoothstep(.172,.367,radius))*middlePhoto.a;
     float closeMix=(1.-smoothstep(.039,.092,radius))*nearPhoto.a;
     vec3 photo=mix(basePhoto.rgb,middlePhoto.rgb,midMix/max(.001,max(farMix,midMix)));
     photo=mix(photo,nearPhoto.rgb,closeMix/max(.001,max(farMix,max(midMix,closeMix))));
-    float opacity=max(max(farMix,midMix),closeMix)*usePhoto*(1.-smoothstep(14000.,25500.,cameraPosition.y));
+    float photoWeight=max(max(farMix,midMix),closeMix)*usePhoto*(1.-smoothstep(14000.,25500.,cameraPosition.y));
+`;
+ let localMonument;
+ function tintLandmark(root){
+  const mesh=root.children[0];
+  if(!localMonument){
+   // Never change the shared character or landmark material in another world.
+   localMonument=mesh.material.clone();
+   localMonument.onBeforeCompile=mesh.material.onBeforeCompile;
+   tint(localMonument,'landmark');
+  }
+  mesh.material=localMonument;
+ }
+ function tint(material,kind){
+  const monument=kind==='landmark';
+  const prepare=material.onBeforeCompile;
+  material.customProgramCacheKey=()=>'aerial-paint-'+kind;
+  material.onBeforeCompile=(s,renderer)=>{
+   prepare.call(material,s,renderer);
+   Object.assign(s.uniforms,photoUniforms,{photoOrigin:{value:origin},photoAxes:{value:axes}});
+   s.vertexShader=`
+    uniform vec2 flightTile,photoOrigin;
+    uniform vec4 photoAxes;
+    varying vec2 tileUV;
+    varying float roofUp;
+   `+s.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    vec2 metres=(modelMatrix*vec4(position,1.)).xz-photoOrigin;
+    tileUV=flightTile+vec2(dot(metres,photoAxes.xy),dot(metres,photoAxes.zw));
+    roofUp=normal.y;`);
+   s.fragmentShader=tileSource+'varying float roofUp;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+    {
+     float topFace=smoothstep(.42,.91,roofUp);
+     // Read a broad local colour on walls to avoid stretching streets up them.
+     // Leave roof features legible on the surfaces viewed from above.
+     float softness=mix(.00035,.000020,topFace);
+     ${tileMix}
+     float distanceFade=smoothstep(120.,1950.,length(vViewPosition));
+     vec3 weights=vec3(.213,.715,.072);
+     vec3 sun=clamp(outgoingLight/max(diffuseColor.rgb,vec3(.025)),vec3(.08),vec3(1.28));
+     vec3 local=mix(vec3(dot(photo,weights)),photo,.62);
+     vec3 reference=clamp(local*1.14+vec3(.014,.024,.033),vec3(.047,.054,.063),vec3(.58));
+     vec3 surface=mix(vec3(dot(outgoingLight,weights)),outgoingLight,${monument?'.85':'.63'});
+     // Preserve identifying colours, the actual face lighting and night shading.
+     vec3 reflected=reference*sun;
+     float amount=mix(${monument?'.24,.35':'.40,.63'},topFace)+distanceFade*.11;
+     outgoingLight=mix(outgoingLight,mix(surface,reflected,amount),photoWeight);
+    }
+    #include <opaque_fragment>`);
+  };
+ }
+ function shader(s){
+  Object.assign(s.uniforms,photoUniforms,{
+    surfaceMap:{value:country.mask},surfaceMarks:{value:country.stamps},waveTime:country.clock,
+    shadeTex:{value:shade.map},shadeOrigin:{value:shade.center}});
+  s.vertexShader='attribute vec2 aerial; varying vec2 tileUV;\n'+s.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\n tileUV=aerial;');
+  s.fragmentShader=tileSource+`
+   uniform sampler2D shadeTex,surfaceMap;
+   uniform vec2 shadeOrigin;
+   uniform vec3 surfaceMarks[16];
+   uniform float waveTime;
+  `+s.fragmentShader.replace('#include <opaque_fragment>',`
+    float softness=0.;
+    ${tileMix}
     // Recover Lambert illumination without inheriting the terrain palette.
     // The ocean's linear red is .013. A .045 divisor floor cuts it by 71%
     // at the coarse elevation boundary, even across one continuous harbour.
@@ -246,10 +319,10 @@ export function flightImagery(urban,country,scenery){
     ortho=mix(ortho,vec3(.48,.66,.84),.52*smoothstep(3200.,17600.,length(vViewPosition)));
     // Preserve snow on mountain faces when a snow-free aerial tile loads.
     float snowMask=smoothstep(.38,.91,diffuseColor.b)*dry;
-    outgoingLight=mix(outgoingLight,ortho,opacity*(.94-.77*snowMask));
+    outgoingLight=mix(outgoingLight,ortho,photoWeight*(.94-.77*snowMask));
     // The same projected mask steers traffic and keeps reflections
     // within mapped shorelines. Wave crests travel in two directions.
-    vec4 hydro=photoTile(tileUV*4.,surfaceMap,surfaceMarks);
+    vec4 hydro=photoTile(tileUV*4.,surfaceMap,surfaceMarks,0.);
     float extent=(1.-smoothstep(.176,.336,radius))*hydro.a*usePhoto;
     float offshore=(1.-dry)*(1.-smoothstep(800.,4700.,length(vViewPosition)))*usePhoto;
     // Blend coverage instead of dimming the water midway through a tile fade.
@@ -281,7 +354,7 @@ export function flightImagery(urban,country,scenery){
     outgoingLight*=1.-vec3(.53,.49,.4)*shadow;
     #include <opaque_fragment>`);
  }
- return {tick,shader,reset,get online(){return online},get loaded(){return loaded},get busy(){return active.size>0}};
+ return {tick,shader,reset,tint,tintLandmark,get online(){return online},get loaded(){return loaded},get busy(){return active.size>0}};
 }
 
 // GSI vector tile

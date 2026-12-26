@@ -127,7 +127,7 @@ export function monuments(project,height){
   }
   return top;
  }
- function attach(scene,soft){
+ function attach(scene,soft,tintLandmark){
   low=soft;
   return p=>{
    for(const q of all){
@@ -139,7 +139,7 @@ export function monuments(project,height){
     const draw=Math.hypot(q.x-p.x,q.z-p.z,q.base-p.y)<limit+(q.root?.parent===scene?240:0);
     if(draw){
      if(!q.root)make(q,low);
-     if(q.root.parent!==scene)scene.add(q.root);
+     if(q.root.parent!==scene){tintLandmark?.(q.root);scene.add(q.root)}
      if(!soft&&q.id===307){
       const near=Math.hypot(q.x-p.x,q.z-p.z,q.base-p.y)<385;
       if(near&&!q.people)q.people=crossingCrowd(q.root);

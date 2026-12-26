@@ -581,6 +581,11 @@ function pause(event){
    $('resume').onclick=pause;$('restart').onclick=reset;
    const config=document.createElement('button');config.className='secondary';config.id='pauseKeys';
    config.textContent='操作・設定';config.onclick=openKeys;$('intro').append(config);
+   if(!free){
+     const b=sfx.pauseMusic=document.createElement('button');
+     b.className='secondary';b.id='pauseMusic';b.onclick=()=>sfx.toggleMusic();
+     $('intro').append(b);sfx.musicLabels();
+   }
    if(free){
      const sound=document.createElement('button');sound.className='secondary';sound.id='pauseWing';
      sound.textContent='飛行船の音';sound.onclick=openWings;$('intro').append(sound);
@@ -644,13 +649,13 @@ function hitTarget(o,dir,kind){
   if(o.done)return;
   o.done=true;
   const air=kind==='air',chain=kind==='chain';
-  sfx.hit(o.type,player.position,o.g.position,follow.yaw,chain);
   dir.y=0;
   if(dir.lengthSq()<.01)dir.set(Math.sin(angle),0,Math.cos(angle));
   dir.normalize();
   count[o.type]++;
   combo=elapsed-lastPrank<=COMBO_WINDOW?combo+1:1;
   lastPrank=elapsed;
+  sfx.hit(o.type,player.position,o.g.position,follow.yaw,chain,combo);
   const gain=reward(types[o.type].pts,combo,kind);
   score+=gain;
   heat=clamp(heat+(o.type==='person'?21:12),0,100);

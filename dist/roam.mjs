@@ -922,11 +922,13 @@ class AirSound{
     const strength=.32*gust+.39*apparentSpeed(p)/35+.18*Math.min(1,p.y/210);
     const air=1-.94*T.MathUtils.smoothstep(p.y,1500,60000);
     const gale=nest.storm||0;
+    const cruiser=p.boat?.yacht;
+    const breeze=cruiser?.05+.42*p.boat.power+.53*gale:1;
     this.rumble.gain.setTargetAtTime(gale*(.24+.13*Math.sin(p.time*1.9))*(nest.safe?.72:1),t,.26);
-    this.wind.gain.setTargetAtTime(air*(.045+.074*clamp(p.lift/11,0,1)+.18*strength+nest.fade*.113+gale*.15)*(nest.safe?.35:1),t,.36);
+    this.wind.gain.setTargetAtTime(breeze*air*(.045+.074*clamp(p.lift/11,0,1)+.18*strength+nest.fade*.113+gale*.15)*(nest.safe?.35:1),t,.36);
     this.wind.filter.frequency.setTargetAtTime(350+640*strength+nest.fade*1400,t,.28);
     const dist=Math.hypot(p.y,Math.max(0,bank(p.x,p.z)));
-    this.river?.gain.setTargetAtTime(p.boat?.sea ? .13+.13*p.boat.power : .39*clamp(1-dist/64,0,1)**2,t,.27);
+    this.river?.gain.setTargetAtTime(cruiser?0:p.boat?.sea ? .13+.13*p.boat.power : .39*clamp(1-dist/64,0,1)**2,t,.27);
   }
 }
 // The splash stays at the point of contact, independent of fish splashes
@@ -2062,8 +2064,9 @@ export class Roam{
   }
   shipAudio(camera){
     const {ship,dock}=this.nest.estate,sfx=this.sfx;
-    sfx.jet.update(this.seaEngine||(this.prize.active?{...dock,v:this.prize.speed,speed:Math.abs(this.prize.speed)}:this.piloting||this.indoor?.ship||this.nest.aboard?dock:null),
-      !!(this.seaEngine?this.follow.firstPerson:this.indoor?.ship||this.piloting&&this.inCockpit),this.light.mode===2,ignitionDelay);
+    const cruiser=this.p.boat?.yacht?this.p.boat:null;
+    sfx.jet.update(cruiser?.engine||(this.prize.active?{...dock,v:this.prize.speed,speed:Math.abs(this.prize.speed)}:this.piloting||this.indoor?.ship||this.nest.aboard?dock:null),
+      !!(this.seaEngine?this.follow.firstPerson:this.indoor?.ship||this.piloting&&this.inCockpit),this.light.mode===2,ignitionDelay,cruiser);
     if(!sfx.enabled||!sfx.bank||!sfx.wingVolume)return;
     const pulse=ship?.downstroke&&ship.wings?.length&&dock&&!dock.port;
     let playing=false;

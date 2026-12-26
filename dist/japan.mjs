@@ -152,7 +152,7 @@ function buildJapan(scene,soft,surface,country){
   grain.generateMipmaps=true;grain.magFilter=T.LinearFilter;
   grain.minFilter=T.LinearMipmapLinearFilter;grain.needsUpdate=true;
  }
- const imagery=soft?null:flightImagery(this.urban,country,scenery);
+ const imagery=soft?null:flightImagery(this.urban,country,scenery,projectJapan);
  const tile=new T.Vector2(),coord={setXY(i,x,y){tile.set(x+3600,y+1600)}};
  const update=terrainRings(scene,soft,surface,height,'日本列島',(mesh,step)=>{
   if(grain&&step<=2048){
@@ -164,7 +164,7 @@ function buildJapan(scene,soft,surface,country){
  scene.userData.japan=true;scene.userData.paint=0;
  if(scene.fog){scene.fog.near=1200;scene.fog.far=19500}
  scene.userData.alpineRange=2800000;
- const skyline=cityView(scenery,this.towns3D,soft,this.urban);
+ const skyline=cityView(scenery,this.towns3D,soft,this.urban,imagery);
  return {scene,scenery,imagery,urban:this.urban,trees:[],groundAt:height,above:this.above,perchAt:()=>null,
   change(i){scene.userData.paint=i},drawView(){},
   tick(dt,p){
@@ -324,7 +324,7 @@ function cityMaterial(){
  };
  return m;
 }
-function cityView(scene,neighborhoods,soft,urban){
+function cityView(scene,neighborhoods,soft,urban,imagery){
  const box=new T.BoxGeometry(),{position,normal,uv}=box.attributes;
  const facades=[0x95ccde,0xcad9de,0xffdfba,0xc0d9d3,0xe1e0db,0x90b0c6].map(x=>new T.Color(x));
  const roof=new T.Color(0xe8e7d9);
@@ -339,7 +339,10 @@ function cityView(scene,neighborhoods,soft,urban){
   map=new T.CanvasTexture(c);map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;
  }
  const material=new T.MeshLambertMaterial({map,vertexColors:true});
- const updateUrban=urban.attach(scene,soft?material:cityMaterial(),soft);
+ const detailed=soft?material:cityMaterial();
+ imagery?.tint(material,'district');
+ imagery?.tint(detailed,'city');
+ const updateUrban=urban.attach(scene,detailed,soft,imagery?.tintLandmark);
  function build(city){
   const p=[],n=[],col=[],tex=[],indices=[];
   function add(b,lo,hi,w,l,paint){

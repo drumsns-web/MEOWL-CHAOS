@@ -3,6 +3,9 @@ import {clips} from './clips.mjs';
 import {waterAt} from './action.mjs';
 
 const pref='miaowl-effects-enabled';
+const musicPref='meowl-pool-music';
+const tricksAt={bonk:[.10,.583],squeak:[1.05,.372],spill:[2,.627],chirp:[2.95,.46],
+ slip:[3.9,.525],bubble:[4.85,.488],chime:[5.8,1.084]};
 // [sound, gain, seconds before speech]
 const signals={
   shield:['shieldOn',.34,.68],release:['shieldOff',.30,.93],
@@ -68,6 +71,7 @@ export class GameSound {
     this.previewTicket=0;
     this.cooldown=new Map();
     this.phase='menu';
+    this.musicOn=true;this.musicAt=0;this.music=null;
     this.enabled=true;
     this.generation=0;
     this.context=null;
@@ -80,8 +84,11 @@ export class GameSound {
   bind(button,titleButton){
     this.button=button;
     this.titleButton=titleButton;
+    this.musicButton=document.getElementById('poolMusic');
+    this.musicButton.onclick=()=>this.toggleMusic();
     try{
       this.enabled=localStorage.getItem(pref)!=='off';
+      this.musicOn=localStorage.getItem(musicPref)!=='off';
       const pa=localStorage.getItem(paPref);
       if(pa!==null&&Number.isFinite(+pa))this.paVolume=clamp(Math.round(+pa),0,100);
       const jet=localStorage.getItem(jetPref);
@@ -98,6 +105,7 @@ export class GameSound {
   }
 
   labels(){
+    this.musicLabels();
     const on=this.enabled&&!this.failure;
     const text=this.failure?'効果音なし':on?'効果音 ON':'効果音 OFF';
     for(const b of [this.button,this.titleButton]){
@@ -149,7 +157,11 @@ export class GameSound {
     this.ready().then(bank=>{
         if(!bank||this.generation!==generation||!this.enabled||this.phase!=='playing')return;
         this.play('pop',.35,1.22);
-        if(this.pool)this.ambient();
+        if(this.pool){
+          this.ambient();
+          this.poolLoading??=this.poolAudio();
+          this.poolLoading.then(()=>{if(this.generation===generation)this.startMusic()});
+        }
     }).catch(()=>this.unavailable());
   }
 
@@ -278,10 +290,62 @@ export class GameSound {
     this.justLanded=0;
   }
 
+  musicLabels(){
+    for(const b of [this.musicButton,this.pauseMusic]){
+      if(!b)continue;
+      b.hidden=!this.pool||this.phase==='ended';
+      b.disabled=this.failure||!this.enabled||this.noMusic;
+      const on=this.musicOn&&!b.disabled;
+      b.textContent=this.noMusic?'BGM なし':on?'BGM ON':'BGM OFF';
+      b.setAttribute('aria-pressed',String(on));
+      b.title=b.ariaLabel=this.noMusic?'BGMを読み込めませんでした':!this.enabled?'♪ で音をオンにしてください':on?'いたずらのBGMを消す':'いたずらのBGMを流す';
+    }
+  }
+  toggleMusic(){
+    this.musicOn=!this.musicOn;
+    try{localStorage.setItem(musicPref,this.musicOn?'on':'off')}catch{}
+    this.musicLabels();
+    if(this.musicOn)this.startMusic();
+    else this.stopMusic();
+  }
+  async poolAudio(){
+    // Fetch the extra recordings only for Pool Party. A late decode must
+    // never start playback in a paused round or a different game mode.
+    const ctx=this.context;
+    try{
+      const {tricks,party}=await import('./pool-clips.mjs');
+      const decode=s=>ctx.decodeAudioData(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
+      this.tricks=await decode(tricks).catch(()=>null);
+      this.party=await decode(party);
+    }catch{this.noMusic=true;this.musicLabels()}
+  }
+  startMusic(){
+    if(!this.party||this.music||!this.pool||this.phase!=='playing'||!this.enabled||!this.musicOn||this.failure)return;
+    const ctx=this.context,node=ctx.createBufferSource(),gain=ctx.createGain(),now=ctx.currentTime;
+    node.buffer=this.party;
+    // Some decoders retain the MP3 encoder padding. Keep exactly 16 bars.
+    const length=Math.min(30,this.party.duration);
+    node.loop=true;node.loopStart=(this.party.duration-length)/2;node.loopEnd=node.loopStart+length;
+    gain.gain.value=0;gain.gain.setTargetAtTime(.29,now,.034);
+    node.connect(gain).connect(this.master);
+    node.onended=()=>{node.disconnect();gain.disconnect()};
+    node.start(now,node.loopStart+this.musicAt);
+    this.music={node,gain,now,length};
+  }
+  stopMusic(){
+    if(!this.music)return;
+    const {node,gain,now,length}=this.music,t=this.context.currentTime;
+    this.musicAt=(this.musicAt+t-now)%length;
+    gain.gain.cancelScheduledValues(t);gain.gain.setTargetAtTime(0,t,.01);
+    node.stop(t+.065);
+    this.music=null;
+  }
+
   start(pool=true){
     this.pool=pool;
     this.stop();
     this.phase='playing';
+    this.musicAt=0;this.musicLabels();
     this.resetMovement();
     this.unlock();
   }
@@ -289,10 +353,11 @@ export class GameSound {
   resume(){this.phase='playing';this.unlock()}
   finish(cleared){
     this.stop();
-    this.phase='ended';
+    this.phase='ended';this.musicLabels();
     this.play(cleared?'clink':'thud',.56,cleared?1.06:.82);
   }
   stop(){
+    this.stopMusic();this.nextPop=0;
     if(this.emergencySpeech){speechSynthesis.cancel();this.emergencySpeech=null}
     this.jet?.stop();
     this.liftVoice=null;
@@ -382,9 +447,11 @@ export class GameSound {
     const loop=motor||name==='water'||name==='surf'||name==='skiGlide',now=ctx.currentTime;
     if((this.cooldown.get(source)??-Infinity)>now||this.active.size>=10&&!motor&&name!=='liftBrake'&&name!=='impactBuzzer'&&source!=='paVoice'&&source!=='paBell'&&source!=='approachAlarm')return;
     this.cooldown.set(source,now+gap);
-    const [offset,duration]=clips[name];
+    const trick=this.pool&&this.tricks&&tricksAt[name];
+    const [start,duration]=trick||clips[name];
+    const offset=start+(trick?Math.max(0,(this.tricks.duration-7)/2):0);
     const node=ctx.createBufferSource(),gain=ctx.createGain();
-    node.buffer=this.bank;
+    node.buffer=trick?this.tricks:this.bank;
     node.playbackRate.value=rate;
     gain.gain.value=loop&&!motor?0:level;
     node.connect(gain);
@@ -526,10 +593,16 @@ export class GameSound {
     if(previous===null||turn(phase)>turn(previous))this.flap(previous===null&&powered,powered);
   }
   dive(){this.play('dive',.49,1.33)}
-  miss(){this.play('rush',.36,1.38)}
+  miss(){
+    this.play('rush',.32,1.38);
+    if(this.pool&&this.tricks)this.play('chirp',.2,.64,0,.1,'whiff',{delay:.07});
+  }
   caught(){this.play('thud',.63,.81)}
   ring(clear){this.play('ring',clear?.64:.46,clear?1.15:1.04)}
-  mission(){this.play('clink',.54,1.08,0,.28)}
+  mission(){
+    if(this.pool&&this.tricks)this.play('chime',.32,1,0,.38,'chime',{delay:.14});
+    else this.play('clink',.54,1.08,0,.28);
+  }
 
   groundLanding(){
     this.justLanded=.15;
@@ -541,10 +614,28 @@ export class GameSound {
     this.justLanded=.17;
     const power=dive?.78:clamp(.22+impact*.045,.25,.56);
     this.play(dive?'plunge':'splash',power,dive?1.06:1.18,0,.14);
+    if(dive&&this.pool&&this.tricks)this.play('slip',.46,1,0,.18,'slip',{delay:.09});
   }
 
-  hit(type,p,source,yaw,chain=false){
+  hit(type,p,source,yaw,chain=false,combo=1){
     const {pan,volume}=perspective(p,source,yaw);
+    if(this.pool&&this.tricks){
+      const pitch=1+.037*clamp(combo-1,0,6);
+      const [cue,gain,rate]=type==='ball'?['bonk',.51,1]:type==='drink'?['spill',.63,1]:
+        type==='float'?['squeak',.39,.81]:['chirp',.28,1.12];
+      this.play(cue,volume*gain,pitch*rate,pan,.04);
+      if(chain||combo>1){
+        // Stagger a cluster of hits, so the rising pops remain audible
+        // even when a single dive topples several objects in one frame.
+        const now=this.context.currentTime;
+        const when=Math.max(now+.056,this.nextPop||0);
+        if(when<now+.30){
+          this.nextPop=when+.078;
+          this.play('bubble',volume*(chain?.31:.19),.88+.12*clamp(combo-1,0,7),pan,0,'bubble',{when});
+        }
+      }
+      return;
+    }
     const pitch=chain?1.12:1;
     if(type==='ball')this.play('pop',volume*.65,pitch,pan);
     else if(type==='drink')this.play('ice',volume*.63,pitch,pan);

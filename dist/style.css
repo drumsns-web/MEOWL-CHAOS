@@ -1706,3 +1706,8 @@ body[data-aid]:not([data-aid=""]) #lifeRow{left:16px;top:16px;bottom:auto;transf
  #jpCourse b{font-size:12px}
  #jpRemaining{font-size:10px}
 }
+#poolMusic{pointer-events:auto;position:absolute;left:0;top:calc(100% + 7px);min-height:31px;padding:5px 12px;border-radius:14px;border:1px solid #9ee3dd8c;background:#102e44e8;color:#adffdf;font:bold 12px/1.25 system-ui;box-shadow:0 2px 6px #0b294633}
+#poolMusic[aria-pressed=false]{color:#c9d8df;border-color:#acc8d566}
+#poolMusic:disabled{opacity:.72}
+#poolMusic:focus-visible{outline:2px solid #ffd665}
+@media(max-height:480px){#poolMusic{padding:3px 8px;min-height:26px;top:calc(100% + 3px);font-size:10px}}

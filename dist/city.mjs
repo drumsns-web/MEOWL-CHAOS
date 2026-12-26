@@ -184,6 +184,7 @@ export function urbanJapan(project,height,lighthouse,places){
   if(mesh){
    // Let a newly fetched block emerge over the aerial image.
    mesh.material=material.clone();mesh.material.onBeforeCompile=material.onBeforeCompile;
+   mesh.material.customProgramCacheKey=material.customProgramCacheKey;
    mesh.material.transparent=true;mesh.material.opacity=0;mesh.renderOrder=101.2;
    mesh.userData.born=performance.now();scene.add(mesh);
   }
@@ -196,9 +197,9 @@ export function urbanJapan(project,height,lighthouse,places){
    tiles.delete(k);revision++;
   }
  }
- function attach(parent,mat,low){
+ function attach(parent,mat,low,tintLandmark){
   scene=parent;material=mat;soft=low;
-  const visit=places?.attach(scene,soft);
+  const visit=places?.attach(scene,soft,tintLandmark);
   let beacon;
   return p=>{
    const now=performance.now();
@@ -207,6 +208,7 @@ export function urbanJapan(project,height,lighthouse,places){
     const lamp=candle[2],range=Math.hypot(p.x-lamp.x,p.z-lamp.z,p.y-lamp.top);
     if(range<(soft?2400:9500)&&!beacon){
      beacon=seaCandle(scene,lamp,soft);
+     tintLandmark?.(beacon);
      scene.userData.beacon=new T.Vector4(lamp.x,beacon.position.y+51.3,lamp.z,0);
     }
     if(beacon){
