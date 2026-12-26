@@ -621,8 +621,11 @@ export class Cruiser{
     const offset=(x-cx)/radius;
     input={...input,turn:Math.sign(offset)*clamp((Math.abs(offset)-.1)/.7,0,1)};
    }
-   const heading=b.heading;
+   const heading=b.heading,locked=b.engine.speedLock;
    boatTick(p,dt,input);
+   if(locked&&!b.engine.speedLock&&b.anchored&&!input.brake){
+    g.toast('この先は航行できません　速度固定を解除して自動減速',2.6);
+   }
    b.rudder=mix(b.rudder,clamp(input.turn||0,-1,1),1-Math.exp(-11*dt));
    if(Math.abs(b.rudder)<.001)b.rudder=0;
    // Free look stays relative to the bow, including while turning in place.

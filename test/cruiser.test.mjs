@@ -214,3 +214,44 @@ test('the cruiser frames both displays and its wheel in portrait and landscape, 
  c.mode('walk');
  assert.equal(c.gripWheel(camera,{},0,0),false);
 });
+
+test('locked cruise holds through diagonal stick turns at partial thrust and Mach 3',()=>{
+ for(const seconds of [1,10]){
+  const p=offshore(),b=p.boat;
+  boatTick(p,seconds,{fast:true});
+  const speed=b.speed;
+  assert.ok(toggleSpeedLock(b.engine));
+  for(const [turn,forward] of [[.94,-.33],[-.79,-.61],[.5,-.85],[-.92,.37],[0,-.3],[0,0]]){
+   const heading=b.heading;
+   for(let i=0;i<12;i++)boatTick(p,.025,{forward,turn});
+   assert.equal(Math.sign(b.heading-heading),Math.sign(turn));
+   assert.equal(b.speed,speed);
+   assert.equal(b.engine.speedLock,speed);
+  }
+ }
+});
+test('deliberate reverse, keyboard reverse while steering and anchoring still release speed lock',()=>{
+ for(const input of [{forward:-.91,turn:.16},{forward:-1,turn:1,reverseKey:true},{brake:true,turn:-1}]){
+  const p=offshore(),b=p.boat;
+  boatTick(p,1,{fast:true});
+  assert.ok(toggleSpeedLock(b.engine));
+  const initial=b.speed;
+  boatTick(p,.1,input);
+  assert.equal(b.engine.speedLock,0);
+  assert.ok(b.speed<initial);
+  assert.equal(b.anchored,!!input.brake);
+ }
+});
+test('a locked cruiser announces automatic braking once when approaching land',()=>{
+ const g=game(),c=new Cruiser(g);
+ const b=c.b=g.p.boat=point();
+ const warnings=[];
+ c.draw=()=>{};g.toast=message=>warnings.push(message);
+ c.update(.9,{fast:true});
+ assert.ok(toggleSpeedLock(b.engine));
+ for(let i=0;i<180;i++)c.update(1/30,{});
+ assert.equal(b.engine.speedLock,0);
+ assert.ok(b.anchored&&openSea(b.x,b.z,17));
+ assert.equal(warnings.length,1);
+ assert.match(warnings[0],/減速/);
+});

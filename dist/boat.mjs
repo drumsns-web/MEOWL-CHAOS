@@ -223,9 +223,13 @@ function sail(p,b,dt,turn,input,fast){
  seatPlayer(p,b);
  return false;
 }
-export function boatTick(p,dt,{turn=0,forward=0,brake=false,fast=false}={}){
+export function boatTick(p,dt,{turn=0,forward=0,brake=false,fast=false,reverseKey=false}={}){
  const b=p.boat,wasFinished=b.finished;
  p.time+=dt;
+ // While cruising, a diagonal stick movement is steering. Require a
+ // firm pull near straight back to disengage, or an explicit reverse key.
+ if(b.yacht&&b.engine.speedLock&&forward<0&&!reverseKey&&
+    (forward>-.72||Math.abs(turn)>.4))forward=0;
  // Shift/touch is momentary. Only the separate cruise button latches.
  if(brake||forward<-.2)b.boost=false;
  fast=fast||b.boost;

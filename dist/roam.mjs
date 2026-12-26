@@ -2579,7 +2579,8 @@ export class Roam{
       }
     }
     if(p.skis&&(route||p.autoClimb))this.endSkiing();
-    if(p.boat?.yacht)this.yacht.update(dt,{forward,turn:steering,fast,brake:lowering});
+    if(p.boat?.yacht)this.yacht.update(dt,{forward,turn:steering,fast,brake:lowering,
+      reverseKey:key.has('KeyS')||key.has('ArrowDown')});
     else if(p.boat){
       const b=p.boat;
       const stroke=Math.floor(b.phase/(2*Math.PI));
