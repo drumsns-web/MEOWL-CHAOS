@@ -4,6 +4,7 @@ import {waterAt} from './action.mjs';
 
 const pref='miaowl-effects-enabled';
 const musicPref='meowl-pool-music';
+const popWindow=.30;
 const tricksAt={bonk:[.10,.583],squeak:[1.05,.372],spill:[2,.627],chirp:[2.95,.46],
  slip:[3.9,.525],bubble:[4.85,.488],chime:[5.8,1.084]};
 // [sound, gain, seconds before speech]
@@ -445,7 +446,15 @@ export class GameSound {
     if(!this.enabled||this.failure||!this.bank||!ctx||(this.phase==='paused'&&!preview)||level<=0)return;
     const motor=name==='liftMotor';
     const loop=motor||name==='water'||name==='surf'||name==='skiGlide',now=ctx.currentTime;
-    if((this.cooldown.get(source)??-Infinity)>now||this.active.size>=10&&!motor&&name!=='liftBrake'&&name!=='impactBuzzer'&&source!=='paVoice'&&source!=='paBell'&&source!=='approachAlarm')return;
+    if((this.cooldown.get(source)??-Infinity)>now)return;
+    // A dive can trigger several impacts in one frame. The queued scoring
+    // sounds have their own small budgets, so neither side crowds out the other.
+    const group=this.pool&&(source==='bubble'||source==='mission')?source:'effects';
+    if(this.pool){
+      const limit=group==='bubble'?4:group==='mission'?2:10;
+      let count=0;
+      for(const voice of this.active)if(voice.group===group&&++count>=limit)return;
+    }else if(this.active.size>=10&&!motor&&name!=='liftBrake'&&name!=='impactBuzzer'&&source!=='paVoice'&&source!=='paBell'&&source!=='approachAlarm')return;
     this.cooldown.set(source,now+gap);
     const trick=this.pool&&this.tricks&&tricksAt[name];
     const [start,duration]=trick||clips[name];
@@ -468,7 +477,7 @@ export class GameSound {
       out=out.connect(panner);
     }
     out.connect(this.master);
-    const v={node,gain,panControl};
+    const v={node,gain,panControl,group};
     if(source==='impactBuzzer'||source==='approachAlarm')v.broadcast='combat';
     this.active.add(v);
     node.onended=()=>{this.active.delete(v);node.disconnect();gain.disconnect();out.disconnect()};
@@ -600,8 +609,10 @@ export class GameSound {
   caught(){this.play('thud',.63,.81)}
   ring(clear){this.play('ring',clear?.64:.46,clear?1.15:1.04)}
   mission(){
-    if(this.pool&&this.tricks)this.play('chime',.32,1,0,.38,'chime',{delay:.14});
-    else this.play('clink',.54,1.08,0,.28);
+    // Wait until the last pop of a single dive has sounded. A second
+    // mission from the same group of targets shares the chime.
+    if(this.pool&&this.tricks)this.play('chime',.32,1,0,.55,'mission',{delay:popWindow+.075});
+    else this.play('clink',.54,1.08,0,.28,'mission');
   }
 
   groundLanding(){
@@ -629,7 +640,7 @@ export class GameSound {
         // even when a single dive topples several objects in one frame.
         const now=this.context.currentTime;
         const when=Math.max(now+.056,this.nextPop||0);
-        if(when<now+.30){
+        if(when<now+popWindow){
           this.nextPop=when+.078;
           this.play('bubble',volume*(chain?.31:.19),.88+.12*clamp(combo-1,0,7),pan,0,'bubble',{when});
         }

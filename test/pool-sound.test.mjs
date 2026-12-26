@@ -40,3 +40,41 @@ test('Music follows pause and resumes inside the loop without double playback or
  s.toggleMusic();assert.ok(s.music);
  s.stop();s.enabled=false;s.startMusic();assert.ok(!s.music);
 });
+
+test('A four-target dive keeps its final pop and rings once after the cascade',()=>{
+ const game=new GameSound();
+ const notes=[];
+ const param={value:1,cancelScheduledValues(){},setTargetAtTime(){}};
+ const ctx=game.context={
+   currentTime:12,
+   createGain:()=>({gain:param,connect(dest){return dest},disconnect(){}}),
+   createBiquadFilter:()=>({frequency:{},connect(){},disconnect(){}}),
+   createBufferSource:()=>({
+     playbackRate:{},connect(){},disconnect(){},
+     start(when,at){notes.push([when,at])},stop(){}
+   })
+ };
+ game.enabled=game.pool=true;game.phase='playing';game.bank={};game.tricks={duration:7};
+ game.ambient();
+ const p={x:0,y:.03,z:-1};
+ game.land(p,true,8);
+ for(const [i,type] of ['ball','float','person','drink'].entries()){
+   game.hit(type,p,p,0,false,i+1);
+   if(i===1||i===3)game.mission();
+ }
+ const pops=notes.filter(([,at])=>at===4.85),chimes=notes.filter(([,at])=>at===5.8);
+ assert.equal(pops.length,3);
+ assert.equal(chimes.length,1);
+ assert.ok(chimes[0][0]>pops.at(-1)[0]);
+ assert.ok(chimes[0][0]<ctx.currentTime+.5);
+ // Repeated hits in a very short frame cannot spawn unbounded voices.
+ for(let i=0;i<40;i++){
+   ctx.currentTime+=.01;
+   game.hit('ball',p,p,0,true,5+i);
+   game.mission();
+ }
+ assert.ok(game.active.size<=16);
+ game.pause();
+ assert.equal(game.active.size,0);
+ assert.equal(game.nextPop,0);
+});
