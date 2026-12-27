@@ -249,6 +249,7 @@ function pool(scene,kind,count){
    mesh.setMatrixAt(n,o.matrix);
    tint.setRGB(.71+tone*.46,.8+tone*.31,.9+(.5-tone)*.32);
    mesh.setColorAt(n++,tint);
+   return true;
   },
   commit(){
    mesh.visible=n>0;mesh.count=n;
@@ -324,8 +325,7 @@ export function countryside(scene,height,project,urban,places){
     const d=Math.hypot(p.x-f.x,p.y-f.y,p.z-f.z);
     if(d>1650||urban.floor(f.x,f.z,true)>f.y+1)continue;
     const fade=clamp((1650-d)/410)*t.stamp.z;
-    batches[f.kind].put(f.x,f.y,f.z,f.yaw,fade,f.tone);
-    if(fade>.95)plots.push(f);
+    if(batches[f.kind].put(f.x,f.y,f.z,f.yaw,fade,f.tone))plots.push({...f,scale:fade});
    }
    if(dist>range)continue;
    for(const tree of t.trees){
@@ -385,16 +385,20 @@ export function countryside(scene,height,project,urban,places){
   move(p);
  }
  let next=0;
- function floor(x,z,flight){
+ function floor(x,z,flight,radius=0){
   let top=-Infinity;
   for(const f of plots){
    const a=x-f.x,b=z-f.z;
    if(Math.abs(a)>115||Math.abs(b)>115)continue;
    const c=Math.cos(f.yaw),s=Math.sin(f.yaw),farm=f.kind==='farm';
-   const u=Math.abs(a*c-b*s),v=Math.abs(a*s+b*c);
-   const d=Math.max(u-(farm?5:8),v-(farm?7.4:12));
-   if(flight)top=Math.max(top,f.y+(farm?6.6:4.4)-.38*Math.max(0,d-25));
-   else if(d<=0&&(farm||u>=1))top=Math.max(top,f.y+(farm?6.6-.44*u:1.9+2.42*Math.sqrt(Math.max(0,1-((u-4.5)/3.55)**2))));
+   const scale=f.scale,u=Math.abs(a*c-b*s)/scale,v=Math.abs(a*s+b*c)/scale,r=radius/scale;
+   const d=Math.max(u-(farm?5.3:8.07),v-(farm?7.5:12.13));
+   if(flight)top=Math.max(top,f.y+(farm?6.6:4.4)*scale-.38*Math.max(0,d*scale-25));
+   else if(d<=r&&(farm||u+r>=.93)){
+    const roof=farm?6.6-.44*Math.max(0,u-r-.32):
+     1.9+2.49*Math.sqrt(Math.max(0,1-(Math.max(0,Math.abs(u-4.5)-r)/3.57)**2));
+    top=Math.max(top,f.y+roof*scale);
+   }
   }
   return top;
  }

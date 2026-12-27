@@ -114,26 +114,32 @@ export function makeJapan(showObjects=true){
 
  const urban=urbanJapan(projectJapan,height,lighthouse,places),towns3D=districts(sites,height,urban,places);
  let country;
- const above=(x,z)=>!scenery.visible?height(x,z):Math.max(towns3D.above(x,z),urban.floor(x,z,false),country?.floor(x,z,false)??-Infinity);
+ // Radius queries use the same polygons, roof triangles and live tiles
+ // as the visible scenery. Keep them separate from the terrain altitude.
+ const obstacle=(x,z,r=0)=>!scenery.visible?-Infinity:Math.max(towns3D.roof(x,z,r),
+  urban.floor(x,z,false,r),country?.floor(x,z,false,r)??-Infinity);
+ const above=(x,z)=>Math.max(height(x,z),obstacle(x,z));
  const flightFloor=(x,z)=>!scenery.visible?-Infinity:Math.max(towns3D.flightFloor(x,z),urban.floor(x,z,true),country?.floor(x,z,true)??-Infinity);
- // Allow a foot-sized margin on narrow ledges. Aircraft still use the
- // wider approach envelope, and the map reports the ground elevation.
+ // Use the same body radius on descent and when approaching from the
+ // side, so landing beside a wall never strands the bird inside it.
+ const body=.52;
  function footing(x,z,y=Infinity){
-  if(!scenery.visible||y<places.ceiling(x,z))return height(x,z);
-  let top=above(x,z);
-  if(places.reserve(x,z,1)||Math.hypot(x-lighthouse.x,z-lighthouse.z)<30){
-   for(const [a,b] of [[.34,0],[-.34,0],[0,.34],[0,-.34]])
-    top=Math.max(top,urban.floor(x+a,z+b,false));
-  }
-  return top;
+  const ground=height(x,z);
+  if(!scenery.visible||y<places.ceiling(x,z))return ground;
+  return Math.max(ground,obstacle(x,z,body));
  }
  function blocks(x,z,y,walking){
-  if(!scenery.visible)return false;
-  const roof=footing(x,z,y);
+  if(!scenery.visible||y<places.ceiling(x,z))return false;
+  const roof=obstacle(x,z,body);
   return roof>y+(walking?.32:.08)&&roof>height(x,z)+.05;
  }
+ function tightSpace(x,z,y,heading){
+  if(!scenery.visible||y<places.ceiling(x,z))return false;
+  const dx=1.05*Math.cos(heading),dz=1.05*Math.sin(heading);
+  return obstacle(x+dx,z+dz,.62)>y+.28||obstacle(x-dx,z-dz,.62)>y+.28;
+ }
  const bridgeCeiling=(x,z)=>scenery.visible?places.ceiling(x,z):-Infinity;
- return {scenery,height,footing,blocks,bridgeCeiling,place,sites,seats,castles:places.castles,sights:[lighthouse,...places.sights],airports:fields,chart,renderChart,tint,snowCover,fuji,towns3D,urban,above,flightFloor,
+ return {scenery,height,obstacle,get revision(){return urban.revision+(country?.version??0)},footing,blocks,tightSpace,bridgeCeiling,place,sites,seats,castles:places.castles,sights:[lighthouse,...places.sights],airports:fields,chart,renderChart,tint,snowCover,fuji,towns3D,urban,above,flightFloor,
   build(scene,soft,surface){
    scene.add(scenery);
    country=soft?null:countryside(scenery,height,projectJapan,urban,places);
@@ -216,19 +222,27 @@ function districts(sites,height,urban,places){
   }
   return cells;
  }
- function above(x,z){
+ function roof(x,z,r=0){
   const row=regions.get(bucket(x,z));
+  let top=-Infinity;
   if(row)for(const c of row){
    if(c.covered())continue;
    const dx=x-c.site.x,dz=z-c.site.z;
-   if(Math.abs(dx)>=radius||Math.abs(dz)>=radius)continue;
-   const b=streets(c).get(Math.floor(dx/block)+32*Math.floor(dz/block));
-   if(!b)continue;
-   const u=Math.abs(dx-b.x)/b.w,v=Math.abs(dz-b.z)/b.l;
-   if(u<=.5&&v<=.5)return b.top+(b.penthouse&&u<=.21&&v<=.21?4:0);
+   if(Math.abs(dx)>=radius+r||Math.abs(dz)>=radius+r)continue;
+   const cells=streets(c);
+   for(let i=Math.floor((dx-r)/block);i<=Math.floor((dx+r)/block);i++)
+    for(let j=Math.floor((dz-r)/block);j<=Math.floor((dz+r)/block);j++){
+     const b=cells.get(i+32*j);
+     if(!b)continue;
+     const u=Math.abs(dx-b.x),v=Math.abs(dz-b.z);
+     if(Math.max(0,u-b.w/2)**2+Math.max(0,v-b.l/2)**2>r*r)continue;
+     const extra=b.penthouse&&Math.max(0,u-b.w*.21)**2+Math.max(0,v-b.l*.21)**2<=r*r;
+     top=Math.max(top,b.top+(extra?4:0));
+    }
   }
-  return height(x,z);
+  return top;
  }
+ const above=(x,z)=>Math.max(height(x,z),roof(x,z));
  // A gradual approach envelope gives the entire craft room to clear a
  // rooftop. Low hover and landing still sample the true roof footprint.
  function flightFloor(x,z){
@@ -245,7 +259,7 @@ function districts(sites,height,urban,places){
   }
   return floor;
  }
- return {list,streets,above,flightFloor};
+ return {list,streets,roof,above,flightFloor};
 }
 
 // Paint avenues on the terrain itself, avoiding a second surface that

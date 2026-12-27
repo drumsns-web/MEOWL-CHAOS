@@ -21,7 +21,7 @@ export const venues=[
  [514,"埼玉スタジアム2002","埼玉県",35.9031083,139.7176028,"スタジアム サッカー 競技場 埼スタ 浦和 さいたま",62,194,[151,284,228]],
  [515,"豊田スタジアム","愛知県",35.0845222,137.1709472,"スタジアム サッカー 競技場 豊田 トヨタ",95,194,[151,284,228]],
  [516,"パナソニック スタジアム 吹田","大阪府",34.8027111,135.5381,"スタジアム サッカー 競技場 市立吹田サッカースタジアム パナスタ ガンバ",49,194,[151,284,228]],
- [517,"日本武道館","東京都",35.693111,139.749361,"大型会場 ライブ コンサート イベント会場 武道館 北の丸公園 九段",44,85,[88,166,80]],
+ [517,"日本武道館","東京都",35.693111,139.749361,"大型会場 ライブ コンサート イベント会場 武道館 北の丸公園 九段 玉ねぎ たまねぎ タマネギ 擬宝珠",44.54,85,[69,134,56]],
  [518,"東京ビッグサイト","東京都",35.6301583,139.7937417,"大型会場 ライブ コンサート イベント会場 東京国際展示場 有明 コミケ",64,225,[-57,-246,114]],
  [519,"幕張メッセ","千葉県",35.64833,140.03472,"大型会場 ライブ コンサート イベント会場 幕張メッセ 国際展示場 海浜幕張",39,324,[162,365,230]],
  [520,"さいたまスーパーアリーナ","埼玉県",35.894889,139.630722,"大型会場 ライブ コンサート イベント会場 さいたま新都心 たまアリ",68,159,[124,233,118]],
@@ -181,17 +181,51 @@ function stadium(g,n){
  }
 }
 
-function eventHall(g,n,h){
- if(n===17){
-  for(const [y,r,d,t,c] of [[0,65,6,.99,stone],[6,63,12,1,white],[17,68,8,.86,0x507867],[23,58,5,1,glass],[28,65,11,.18,0x497867],[39,12,2,.9,0x385444]]){
-   round(g,c,0,0,y,r,r,d,t,8);
-  }
-  for(let i=0;i<8;i++){
-   const a=i*tau/8;
-   line(g,0x739483,vec(11*Math.sin(a),39,11*Math.cos(a)),vec(65*Math.sin(a),28,65*Math.cos(a)),1.27);
-  }
-  ell(g,gold,0,42.3,0,1.84,1.69,1.84);return;
+// A turned, gilded finial on a louvred octagonal drum. Keep the tip and
+// the broad shoulder in both renderers, reducing only the seam count.
+function budokan(g){
+ const low=g.userData.low;
+ for(const [y,r,h,t,c] of [[0,63,5,1,stone],[5,62,11,1,white],[15,68,7,.86,0x547767],
+  [21,58,4,1,glass],[24.8,65,.6,1,0x284944],[25.4,65,11.3,.086,0x568274],
+  [36.6,5.36,2.97,1.075,0x1c2b2a],[39.52,6.08,.45,1.006,0x80a690]]){
+  round(g,c,0,0,y,r,r,h,t,8);
  }
+ for(let i=0;i<8;i++){
+  const a=i*tau/8,corner=(angle,r,y)=>vec(r*Math.sin(angle),y,r*Math.cos(angle));
+  const u=corner(a,1,0),v=corner(a+tau/8,1,0);
+  for(let j=0,n=low?2:6;j<n;j++){
+   const p=u.clone().lerp(v,j/n);
+   line(g,j?0x7a9988:0x9ab3a1,p.clone().multiplyScalar(5.55).setY(36.7),p.multiplyScalar(65).setY(25.5),j?.22:.62);
+  }
+  line(g,0x688a7b,corner(a,5.39,36.6),corner(a,5.84,39.57),.21);
+  const mid=a+tau/16;
+  box(g,glass,Math.sin(mid)*57.32,10.2,Math.cos(mid)*57.32,46.8,7,.32,0,mid);
+  for(let k=-4;k<=4;k++)box(g,white,Math.sin(mid)*57.6+Math.cos(mid)*k*5.6,10,
+   Math.cos(mid)*57.6-Math.sin(mid)*k*5.6,1.06,10,.96,0,mid);
+ }
+ for(let i=0,n=low?4:12;i<n;i++){
+  const t=(i+.5)/n,r=5.46+.41*t;
+  round(g,0x43504a,0,0,36.62+t*2.88,r,r,.085,1,8);
+ }
+ const profile=[[4.04,39.92],[4.43,40.42],[4.57,41.06],[4.52,41.68],[4.24,42.2],
+  [3.74,42.65],[3.02,43.01],[2.14,43.31],[1.2,43.56],[.54,43.8],[.21,44.05],[.08,44.36],[0,44.54]];
+ const geo=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),low?24:80);
+ // Bake the gold leaf's vertical seams and a narrow highlight into the
+ // same draw call as the roof, also visible without the WebGL shader.
+ const paint=[],c=new T.Color(),shade=new T.Color(0x81400a),bright=new T.Color(0xffbe15);
+ for(let i=0;i<geo.attributes.position.count;i++){
+  const n=new T.Vector3().fromBufferAttribute(geo.attributes.normal,i);
+  const glow=Math.max(0,n.x*.14+n.z*.93+n.y*.34);
+  c.copy(shade).lerp(bright,.15+.85*Math.max(0,.34+.68*n.y+.37*n.z));
+  c.multiplyScalar((Math.floor(i/profile.length)%2?.88:1.06)*(.58+.86*glow));
+  const glint=Math.pow(glow,37);
+  paint.push(c.r+glint*1.25,c.g+glint*1.12,c.b+glint*.69);
+ }
+ geo.setAttribute('color',new T.Float32BufferAttribute(paint,3));
+ shape(g,geo,white,0,0,0,1,1,1);
+}
+function eventHall(g,n,h){
+ if(n===17)return budokan(g);
  if(n===18){
   for(const s of signs)for(const k of signs){
    const x=s*33,z=k*33;

@@ -43,7 +43,7 @@ function index(){
     }
    }
  }
- function sample(x,z,flight=false){
+ function sample(x,z,flight=false,radius=0){
   const cell=buckets.get(id(Math.floor(x/256),Math.floor(z/256)));
   let y=-Infinity;
   if(cell)for(const b of cell){
@@ -51,7 +51,7 @@ function index(){
    const {min,max}=b.box;
    const d=Math.max(min.x-x,x-max.x,min.y-z,z-max.y);
    if(flight)y=Math.max(y,b.top-.38*Math.max(0,d-(b.margin??25)));
-   else if(d<=0&&pointIn(b.r,x,z))y=Math.max(y,roofAt(b,x,z));
+   else if(d<=radius)y=Math.max(y,contactRoof(b,x,z,radius));
   }
   return y;
  }
@@ -79,6 +79,28 @@ function roofAt(b,x,z){
  if(!b.gable)return b.top;
  const {axis,rise,width}=b.gable;
  return b.top-rise*Math.min(1,2*Math.abs((x-b.x)*axis.x+(z-b.z)*axis.y)/width);
+}
+// Test the full circle against the footprint, including oblique walls
+// and corners. Keep streets and concave courtyards open.
+function contactRoof(b,x,z,radius){
+ const {r,gable}=b;
+ let inside=pointIn(r,x,z);
+ if(!radius)return inside?roofAt(b,x,z):-Infinity;
+ if(!inside){
+  for(let i=0,j=r.length-1;i<r.length;j=i++){
+   const a=r[j],dx=r[i].x-a.x,dz=r[i].y-a.y;
+   const u=x-a.x,v=z-a.y;
+   const t=Math.min(1,Math.max(0,(u*dx+v*dz)/(dx*dx+dz*dz||1)));
+   if((u-dx*t)**2+(v-dz*t)**2<=radius*radius){inside=true;break}
+  }
+ }
+ if(!inside)return -Infinity;
+ if(gable){
+  const {rise,width,axis}=gable;
+  const across=Math.max(0,Math.abs((x-b.x)*axis.x+(z-b.z)*axis.y)-radius);
+  return b.top-rise*Math.min(1,2*across/width);
+ }
+ return roofAt(b,x,z);
 }
 function skyline(buildings,material,soft){
  const geo=new T.BufferGeometry(),pos=[],colors=[],normals=[],uv=[],idx=[];
@@ -158,7 +180,8 @@ export function urbanJapan(project,height,lighthouse,places){
   deck.top=top;
   fixed.insert(deck);
  }
- const floor=(x,z,flight)=>Math.max(fixed.sample(x,z,flight),live.sample(x,z,flight),places?.floor(x,z,flight)??-Infinity);
+ const floor=(x,z,flight,radius=0)=>Math.max(fixed.sample(x,z,flight,radius),live.sample(x,z,flight,radius),
+  places?.floor(x,z,flight,radius)??-Infinity);
  let scene,material,soft,revision=0;
  function add(x,y,zoom,records){
   const k=zoom*4294967296+id(x,y);if(tiles.has(k))return;

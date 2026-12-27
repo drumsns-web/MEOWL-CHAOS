@@ -807,8 +807,10 @@ export class Soar{
     // Coasting along an edge is valid. Stop cruise only when pushing out.
     this.edge=Math.abs(this.x+dx*dt-x)>1e-7||Math.abs(this.z+dz*dt-z)>1e-7;
     if(this.edge)this.cruise=false;
-    if(!q){
+    if(!q||japan){
       const walking=this.grounded||j.jumping;
+      // A guided flight can climb over a wall, but cannot cross it first.
+      // Manual controls still slide along the unblocked axis.
       if(x!==this.x&&this.blocked(x,this.z,walking))x=this.x;
       if(z!==this.z&&this.blocked(x,z,walking))z=this.z;
     }

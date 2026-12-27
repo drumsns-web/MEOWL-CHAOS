@@ -2703,6 +2703,15 @@ export class Roam{
     this.divePose=mix(this.divePose||0,plunge,1-Math.exp(-dt*7));
     this.hover=mix(this.hover,!flying||this.dip>0?0:(1-clamp(p.groundSpeed/9,0,1))*(1-clamp(Math.abs(p.rise)/10,0,1)),1-Math.exp(-dt*4.5));
     const swing=drift(p,seasons[this.season],gust,this.nest.safe||p.perch?0:this.hover);
+    // Wind sway is visual only. Do not let it undo the wall contact or
+    // stretch the extended feathers through a façade while turning.
+    let spread=this.flight;
+    if(japan&&spread>.02&&!boat&&!ski){
+      if(japan.blocks(p.x+swing.x,p.z+swing.z,p.y+swing.y,false))swing.x=swing.z=0;
+      const tight=japan.tightSpace(p.x+swing.x,p.z+swing.z,p.y,p.heading);
+      this.wingRoom=tight?0:mix(this.wingRoom??1,1,f);
+      spread*=this.wingRoom;
+    }
     if(p.perch&&p.grounded){
       const wave=Math.sin(1.9*p.time)*gust;
       swing.y=.021*wave;swing.roll=.042*wave;
@@ -2734,7 +2743,7 @@ export class Roam{
     if(boat)actor.rotation.z=boat.rock;
     this.shadow.visible=!ski&&!boat&&!flying&&!p.floating&&!p.perch;
     if(!flying)this.shadow.position.set(p.x,p.grounded?p.y+.014:this.world.above(p.x,p.z)+.042,p.z);
-    animate({time:p.time,phase:this.walk,stride,flight:this.flight,glide:this.glide,flap:p.wing,
+    animate({time:p.time,phase:this.walk,stride,flight:spread,glide:this.glide,flap:p.wing,
       land:0,action:kick*.4,bank:banking,dive:Math.max(kick,this.divePose),menu:false,look:-banking*.37,
       wind:swing.roll,seated:!!boat&&!walking&&boat.mode!=='lift',holding:!!this.held,perched:!!p.perch&&p.grounded,catchPhase:this.dip?1-this.dip/.57:0});
     this.holdFish();

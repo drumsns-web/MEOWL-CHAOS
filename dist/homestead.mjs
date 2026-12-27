@@ -224,6 +224,35 @@ const hoverGap=1;
 function hoverHeight(world,x,z,yaw,craft){
  return fieldLanding(world,x,z,yaw,'現在地',craft).y+deckHeight+hoverGap;
 }
+// Conservative plan view in deck coordinates. Adjacent circles overlap
+// so narrow corners cannot slip between the landing-grid samples. The
+// upper parts only need clearance when a wall reaches their own height.
+function hullRoof(x,z,yaw,craft){
+ if(!japan?.scenery?.visible)return -Infinity;
+ const c=Math.cos(yaw),s=Math.sin(yaw);
+ let high=-Infinity;
+ function test(u,v,r,offset=0){
+  high=Math.max(high,japan.obstacle(x+c*u-s*v,z+s*u+c*v,r)-offset);
+ }
+ test(0,4.5,10.2);
+ test(0,-1,8.3);
+ test(0,10,8.3);
+ for(const m of podMounts){
+  test(m.x,m.z,4.1);
+  test(m.x*.68,liftZ+(m.z-liftZ)*.68,3.4);
+ }
+ for(const side of [-1,1]){
+  test(side*jetMount.x,jetMount.z,3.05);
+  if(craft==='owl'||craft==='balloon'){
+   const gap=craft==='owl'?5:9;
+   test(side*15,5,7.7,gap);
+   test(side*12,-2,6.7,gap);
+  }
+ }
+ if(craft==='rotor')for(const [u,v] of fanCenters)test(u,v,4.4,3.4);
+ if(craft==='owl')test(0,-8,5);
+ return high;
+}
 export function fieldLanding(world,x,z,yaw,name='現在地',craft='balloon'){
  const c=Math.cos(yaw),s=Math.sin(yaw);
  const sample=(u,v,ground=false)=>{
@@ -231,7 +260,7 @@ export function fieldLanding(world,x,z,yaw,name='現在地',craft='balloon'){
   return ground&&!japan?Math.max(world.groundAt(X,Z),bridgeTop(X,Z)):world.above(X,Z);
  };
  // Clear ridges, tree crowns and buildings across the whole hull.
- let top=0;
+ let top=Math.max(0,hullRoof(x,z,yaw,craft));
  for(let v=-12;v<=15;v++)for(let u=-10;u<=10;u++){
   if((u/10)**2+(v/12)**2<=1||(v>=11&&Math.abs(u)<=3.5))top=Math.max(top,sample(u,v+4.5));
  }
@@ -1585,6 +1614,11 @@ export function dock(world,d,saved,craft='balloon'){
  const y=clamp(valid?saved.y:Number.isFinite(d.y)?d.y+42:base,base-4,ceiling);
  const a={x,y,z,ship:true,craft,yaw:valid?saved.yaw:0,base,lift:Math.max(0,y-base),v:0,speed:0,
   driftX:1,driftZ:1,auto:0,speedLock:0,route:null,port:null,hold:!!valid&&saved.hold===true};
+ if(japan){
+  a.y=Math.max(a.y,hullRoof(x,z,a.yaw,craft)+deckHeight+.65);
+  a.lift=Math.max(0,a.y-base);
+  a.sceneryRevision=japan.revision;
+ }
  // Restore the exact berth, or recheck the hull before resuming a low hover.
  if(valid&&saved.water===true&&japan&&world.above(x,z)<.35)return moor(a,waterPort(x,z,a.yaw));
  if(valid&&saved.field===true)return moor(a,fieldLanding(world,x,z,a.yaw,'現在地',craft));
@@ -2254,7 +2288,7 @@ function recheckScenery(a,world){
   const q=a.route;
   a.route=fieldLanding(world,q.x,q.z,q.yaw,q.name,a.craft);
  }
- if(a.port?.water&&world.above(a.x,a.z)<.35)return;
+ if(a.port?.water&&world.above(a.x,a.z)<.35&&hullRoof(a.x,a.z,a.yaw,a.craft)<.35)return;
  const site=fieldLanding(world,a.x,a.z,a.yaw,a.port?.name,a.craft);
  const minimum=site.y+deckHeight;
  if(a.port?.field){
@@ -2271,11 +2305,17 @@ function recheckScenery(a,world){
  a.lift=Math.max(0,a.y-a.base);
 }
 export function advanceShip(a,world,wind,dt,time,steer){
+ // Buildings can finish streaming while a ship is parked, hovering or
+ // lining up to land. Revalidate both the berth and its approach.
+ if(japan&&a.sceneryRevision!==japan.revision){
+  a.sceneryRevision=japan.revision;
+  if(a.port||a.hold||a.hoverY!=null||a.route?.field)a.recheckScenery=true;
+ }
  if(a.recheckScenery)recheckScenery(a,world);
  if(steer?.escort){steer.escort(a,world,dt);return}
  // Even on a slow frame, keep each jet step shorter than a hull length
  // so a ridge under the middle of the path is included in the clearance.
- const interval=a.route?.pickup ? .02 : .05;
+ const interval=japan&&a.y<1500&&Math.abs(a.v)>240 ? 12/Math.abs(a.v) : a.route?.pickup ? .02 : .05;
  if(dt>interval&&(a.hyper||a.route?.pickup||steer?.fast||Math.abs(a.v)>45)){
   const n=Math.ceil(dt/interval);
   let beat=false;

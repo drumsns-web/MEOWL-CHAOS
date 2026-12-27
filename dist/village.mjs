@@ -72,7 +72,9 @@ export function bake(g,dynamic=false,aerial=false){
    n.fromBufferAttribute(q.attributes.normal,i).applyMatrix3(mat).normalize();
    if(dynamic)normals.push(n.x,n.y,n.z);
    const k=dynamic?1:.71+.31*n.dot(light)+.13*n.y;
-   colors.push(c.r*k,c.g*k,c.b*k);
+   const tint=aerial&&q.attributes.color;
+   if(tint)colors.push(tint.getX(i),tint.getY(i),tint.getZ(i));
+   else colors.push(c.r*k,c.g*k,c.b*k);
   }
   for(let i=0;i<q.index.count;i++)indices.push(offset+q.index.getX(i));
  }

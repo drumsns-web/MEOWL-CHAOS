@@ -116,7 +116,7 @@ export function monuments(project,height){
    }
   }
  }
- function floor(x,z,flight){
+ function floor(x,z,flight,radius=0){
   const list=bins.get(key(x,z));let top=-Infinity;
   if(list)for(const q of list){
    const dx=x-q.x,dz=z-q.z,d=Math.hypot(dx,dz);
@@ -124,9 +124,9 @@ export function monuments(project,height){
     const reach=q.id===453?Math.max(0,Math.abs(dx*.33349-dz*.94275)-Math.max(0,d-600)*.54,d-1210):d-q.range;
     top=Math.max(top,q.base+(q.h||55)-.38*Math.max(0,reach-24));
    }
-   else if(d<q.range){
+   else if(d<q.range+radius){
     if(!q.sample)make(q,low);
-    top=Math.max(top,q.base+q.sample(dx,dz));
+    top=Math.max(top,q.base+q.sample(dx,dz,radius));
    }
   }
   return top;
@@ -171,13 +171,24 @@ export function monuments(project,height){
 
 // Index the actual top triangles in local metres, so a roof can be landed
 // on at the eaves, ridge or steps without treating an entire site as a box.
+// Highest point of an edge clipped to the horizontal contact circle.
+function edgeHeight(x,z,y,dx,dz,dy,r2){
+ const d=dx*dx+dz*dz,along=-(x*dx+z*dz);
+ const discriminant=along*along-d*(x*x+z*z-r2);
+ if(discriminant<0||!d)return -Infinity;
+ const span=Math.sqrt(discriminant);
+ if(along+span<0||along-span>d)return -Infinity;
+ return y+dy*(dy>=0?Math.min(1,(along+span)/d):Math.max(0,(along-span)/d));
+}
 function roofIndex(geo){
  const cells=new Map(),pos=geo.attributes.position,idx=geo.index.array;
  for(let k=0;k<idx.length;k+=3){
   const a=idx[k],b=idx[k+1],c=idx[k+2],x=pos.getX(a),z=pos.getZ(a),y=pos.getY(a);
   const bx=pos.getX(b)-x,bz=pos.getZ(b)-z,cx=pos.getX(c)-x,cz=pos.getZ(c)-z;
   const det=bx*cz-bz*cx;if(det>=-1e-6)continue;
-  const plane=[x,z,y,cz/det,-cx/det,-bz/det,bx/det,pos.getY(b)-y,pos.getY(c)-y];
+  const by=pos.getY(b)-y,cy=pos.getY(c)-y;
+  const gx=(by*cz-cy*bz)/det,gz=(cy*bx-by*cx)/det,len=Math.hypot(gx,gz)||1;
+  const plane={x,z,y,bx,bz,by,cx,cz,cy,det,gx:gx/len,gz:gz/len,max:y+Math.max(0,by,cy)};
   for(let i=Math.floor((x+Math.min(0,bx,cx))/8);i<=Math.floor((x+Math.max(0,bx,cx))/8);i++)
    for(let j=Math.floor((z+Math.min(0,bz,cz))/8);j<=Math.floor((z+Math.max(0,bz,cz))/8);j++){
     const id=i*512+j;
@@ -185,13 +196,27 @@ function roofIndex(geo){
     cells.get(id).push(plane);
    }
  }
- return (x,z)=>{
+ return (x,z,r=0)=>{
   let top=-Infinity;
-  const planes=cells.get(Math.floor(x/8)*512+Math.floor(z/8));
-  if(planes)for(const t of planes){
-   const a=x-t[0],b=z-t[1],u=a*t[3]+b*t[4],v=a*t[5]+b*t[6];
-   if(u>=-1e-5&&v>=-1e-5&&u+v<1.00001)top=Math.max(top,t[2]+u*t[7]+v*t[8]);
-  }
+  // A clipped triangle reaches its maximum either on an edge or at
+  // the uphill point of the circle. This also catches very thin spires.
+  for(let i=Math.floor((x-r)/8);i<=Math.floor((x+r)/8);i++)
+   for(let j=Math.floor((z-r)/8);j<=Math.floor((z+r)/8);j++){
+    const planes=cells.get(i*512+j);
+    if(!planes)continue;
+    for(const p of planes){
+     if(p.max<=top)continue;
+     const {bx,bz,by,cx,cz,cy,det}=p,dx=x-p.x,dz=z-p.z;
+     const a=dx+p.gx*r,b=dz+p.gz*r,u=(a*cz-b*cx)/det,v=(b*bx-a*bz)/det;
+     if(u>=-1e-5&&v>=-1e-5&&u+v<1.00001){
+      top=Math.max(top,p.y+u*by+v*cy);
+     }else if(r){
+      top=Math.max(top,p.y+edgeHeight(-dx,-dz,0,bx,bz,by,r*r),
+       p.y+edgeHeight(-dx,-dz,0,cx,cz,cy,r*r),
+       p.y+edgeHeight(bx-dx,bz-dz,by,cx-bx,cz-bz,cy-by,r*r));
+     }
+    }
+   }
   return top;
  };
 }
@@ -201,9 +226,9 @@ function make(q,low){
  if(q.venue)drawVenue(g,q,low);else if(q.regional)drawLandmark(g,q,low);else if(q.metro)drawTokyo(g,q,low);else if(q.h)spire(g,q);else fort(g,q);
  bake(g,true,true);
  // Compute collision planes only when a character actually comes close.
- q.sample=(x,z)=>{
+ q.sample=(x,z,r)=>{
   q.sample=roofIndex(g.children[0].geometry);
-  return q.sample(x,z);
+  return q.sample(x,z,r);
  };
  g.position.set(q.x,q.base,q.z);g.name=q.name;
 }
