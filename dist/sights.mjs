@@ -5,10 +5,11 @@ import {landmarks,drawLandmark,bridgeCeiling,bridgeReserve,approachEdge,approach
 import {shrines} from './shrines.mjs';
 import {venues,drawVenue} from './venues.mjs';
 import {forts,spires} from './castle-data.mjs';
+import {keeps,drawKeep,annex,enclosure,nijo,shuri} from './keeps.mjs';
 
 // Visible tiers, not internal storeys. Ruins without a standing keep
 // have earthworks, stonework or enclosures only.
-const tiers={3:3,4:3,12:5,23:3,29:5,36:2,39:3,42:3,43:3,44:5,45:3,47:3,50:3,54:5,59:5,62:3,64:4,68:2,70:5,71:5,73:5,74:4,78:3,79:5,81:3,82:4,83:3,84:4,90:3,91:5,92:3,105:3,122:3,130:3,134:3,138:3,141:4,144:4,148:3,149:3,158:3,161:3,164:2,181:4,185:5,191:5};
+const tiers=Object.fromEntries(Object.entries(keeps).map(([id,k])=>[id,k.levels.length]));
 const trim={13:3,31:3,118:3,132:3,151:3,35:2,58:3,77:3,27:2,41:2,85:2};
 const intact=[4,29,36,43,50,59,64,68,78,81,83,84];
 const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
@@ -129,6 +130,11 @@ export function monuments(project,height){
    q.preview={x,z,y:Math.max(height(x,z)+37,q.base+(q.h?h*.66+12:q.range>90?170:h*.57+18)),yaw:Math.atan2(.55,-.835)};
    if(q.id===409){q.view=[30,149,48];q.aim=5}
    if(q===yasukuni)q.views=approachViews(q);
+   if(q.id===414){
+    const {x,z,base}=q;
+    q.statueView={name:q.name,x,z,base,aim:5.65,eye:{x,y:base+3.46,z:z+18.6},
+      preview:{x,y:base+72,z:z+45,yaw:Math.PI}};
+   }
    if(q===asakusa){
     const {x,base}=q,z=q.z+thunderZ;
     q.gateView={name:q.name+' 雷門',x,z,base,aim:5.4,eye:{x,y:base+3.62,z:z+16.2},
@@ -136,9 +142,17 @@ export function monuments(project,height){
    }
    if(q.id===517)q.aim=14;
    if(q.shrineStyle==='ise'){q.view=[32,110,39];q.aim=2}
+   if(keeps[q.id]){
+    const k=keeps[q.id],top=(k.base||9)+k.h;
+    q.aim=top*.52;
+    q.view=[k.w*1.65,Math.max(56,k.h*2.2),top*.74+6];
+   }
+   if(q.id===53){q.aim=6;q.view=[57,93,56]}
+   if(q.id===100){q.aim=10;q.view=[16,88,33]}
    if(q.id===59)q.view=[-100,45,79];
    if(q.id===29)q.view=[87,57,59];
-   if(q.id===92||q.id===44)q.view=[98,-56,72];
+   if(q.id===92||q.id===44)q.view=[-88,32,57];
+   if(q.id===71)q.view=[38,-65,33];
    if(q.view){
     const [dx,dz,dy]=q.view;
     q.preview={x:q.x+dx,z:q.z+dz,y:Math.max(height(q.x+dx,q.z+dz)+10,q.base+dy),yaw:Math.atan2(dx,-dz)};
@@ -193,7 +207,7 @@ export function monuments(project,height){
      const detailed=q.root&&!q.compact;
      const compact=low||(budget?!detailed&&(budget.fast||d>Math.max(q.range+180,760)):
       q.shrineStyle?d>(detailed?980:840):
-      (q.id===227||q.id===310||q.id===466||q.id===455||q.id===517)&&d>(detailed?1840:1560));
+      (keeps[q.id]||q.id===100||q.id===227||q.id===310||q.id===466||q.id===455||q.id===414||q.id===517)&&d>(detailed?1840:1560));
      if(!q.root||compact!==q.compact||q.root.parent!==scene){
       // Re-evaluate priority each frame instead of queuing stale meshes
       // during fast travel. Keep the old LOD visible until replacement.
@@ -276,7 +290,7 @@ function roofIndex(geo){
 function make(q,low){
  q.compact=low;
  const g=q.root=new T.Group();
- if(q.venue)drawVenue(g,q,low);else if(q.regional)drawLandmark(g,q,low);else if(q.metro)drawTokyo(g,q,low);else if(q.h)spire(g,q);else fort(g,q);
+ if(q.venue)drawVenue(g,q,low);else if(q.regional)drawLandmark(g,q,low);else if(q.metro)drawTokyo(g,q,low);else if(q.h)spire(g,q);else fort(g,q,low);
  bake(g,true,true);
  // Compute collision planes only when a character actually comes close.
  q.sample=(x,z,r)=>{
@@ -292,10 +306,9 @@ function slope(g,c,x,y,z,w,h,d,t){
  if(!taper.has(t))taper.set(t,new T.CylinderGeometry(t,1,1,4,1,false,Math.PI/4));
  shape(g,taper.get(t),c,x,y+h/2,z,w*Math.SQRT1_2,h,d*Math.SQRT1_2);
 }
-function fort(g,q){
- const n=q.id,black=[29,64,70,73,92].includes(n);
- const tile=n===44||n===54?0x537f73:n===100?0xbe522a:n===12?0x733d30:0x35444d;
- const walls=n===100?0xb44124:black?0x343537:white;
+function fort(g,q,low){
+ const n=q.id,model=keeps[n];
+ const tile=model?.tile||0x35444d,walls=model?.skirt||white;
  const bank=(x,z,w,d,y,top)=>{
   slope(g,stone,x,y-5,z,w,top-y+5,d,.8);
   box(g,0x839453,x,top,z,w*.8,.16,d*.8);
@@ -304,60 +317,7 @@ function fort(g,q){
   box(g,c,(x+X)/2,y,(z+Z)/2,w,h,Math.hypot(x-X,z-Z)+w*.19,0,Math.atan2(X-x,Z-z));
  }
  function keep(x,z,y,count,w,high){
-  const rise=high/count;
-  for(let i=0;i<count;i++){
-   const size=w*(1-.49*i/count),d=size*.81,lo=y+i*rise,edge=lo+rise*.63;
-   box(g,walls,x,(lo+edge)/2,z,size,edge-lo,d);
-   const roofWidth=size+3;
-   if(black)box(g,white,x,edge-rise*.21,z,size+.08,rise*.26,d+.08);
-   if(n===23&&i===count-1&&w===20){
-    const deck=size+2.7,side=d+2.7;
-    box(g,0x494339,x,lo+.17,z,deck,.34,side);
-    for(const s of [-1,1]){
-     box(g,timber,x,lo+1.32,z+s*side/2,deck+.18,.17,.19);
-     box(g,timber,x+s*deck/2,lo+1.32,z,.19,.17,side);
-     for(let m=-6;m<=6;m++){
-      box(g,timber,x+m*deck/12,lo+.8,z+s*side/2,.13,1.12,.13);
-      box(g,timber,x+s*deck/2,lo+.8,z+m*side/12,.13,1.12,.13);
-     }
-    }
-   }
-   for(const side of [-1,1]){
-    for(let j=-2;j<=2;j++){
-     box(g,0x202b32,x+j*size*.154,lo+.39*rise,z+side*d*.501,.067*size,.21*rise,.12);
-     box(g,0x202b32,x+side*size*.501,lo+.39*rise,z+j*d*.154,.12,.21*rise,.061*d);
-    }
-    if(i===count-1||i%2===0){
-     const vz=z+side*d*.52;
-     slope(g,i===count-1?white:walls,x,lo+.48*rise,vz,size*.52,rise*.4,2,.04);
-     for(const sign of [-1,1])box(g,tile,x+sign*size*.13,lo+.691*rise,vz,size*.32,.42,2.46,-sign*.54);
-    }
-   }
-   box(g,black?white:0xe1d6bd,x,edge-.35,z,size+.31,.35,d+.32);
-   slope(g,tile,x,edge,z,roofWidth,rise*.37,d+3,i===count-1?.11:.62);
-   box(g,tile,x,edge,z,roofWidth,.28,d+3);
-   if([29,44,54,59,92].includes(n)){
-    box(g,white,x,edge-.22,z,roofWidth-.36,.18,d+2.63);
-    for(const s of [-1,1]){
-     for(const u of [-1,1]){
-      const px=x+s*(size*.52),pz=z+u*d*.218;
-      slope(g,white,px,lo+rise*.49,pz,size*.27,rise*.35,d*.34,.07);
-      for(const k of [-1,1])box(g,tile,px,lo+rise*.664,pz+k*d*.089,size*.31,.28,d*.221,0,0,k*.49);
-     }
-    }
-   }
-   for(const sx of [-1,1])for(const sz of [-1,1]){
-    const a=new T.Vector3(x+sx*roofWidth/2,edge+.22,z+sz*(d+3)/2);
-    const b=new T.Vector3(x+sx*roofWidth*(i===count-1?.055:.31),edge+rise*.37,z+sz*(d+3)*(i===count-1?.055:.31));
-    const m=a.clone().lerp(b,.5),v=b.sub(a);
-    box(g,0x536468,m.x,m.y,m.z,.32,v.length(),.32).quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());
-    box(g,tile,a.x-sx*.64,edge+.25,a.z,1.55,.26,.4,sx*.29);
-   }
-   if(i===count-1){
-    box(g,tile,x,lo+rise,z,size*.71,.46,.64);
-    for(const s of [-1,1])box(g,0xd8ae49,x+s*size*.32,lo+rise+.48,z,.54,1,.59,s*.35);
-   }
-  }
+  drawKeep(g,low,n,x,z,y,annex(model,w,count,high));
  }
  if(n===2||n===129){
   const r=n===2?202:116;
@@ -371,26 +331,22 @@ function fort(g,q){
   if(n===2)keep(0,0,0,1,28,9);
   return;
  }
- if(n===53||n===100){
-  bank(0,0,82,61,0,3);
-  keep(0,0,3,n===100?2:1,32,n===100?16:10);
-  for(const i of [-1,1])keep(i*24,10,3,1,14,8);
-  if(n===100){
-   for(const s of [-1,1]){
-    box(g,0xc03314,s*4,6,22,1.27,7,1.27);
-    box(g,0xe4b355,s*4,8.4,22,2,.5,2);
-   }
-   for(let j=0;j<2;j++)slope(g,tile,0,8+j*2.1,22,14-j,1.44,6,.46);
-  }
+ if(n===100){
+  bank(0,8,82,99,0,3);
+  shuri(g,low);return;
+ }
+ if(n===53){
+  bank(0,0,93,93,0,3);
+  nijo(g,low);
   return;
  }
- const count=tiers[n]||trim[n];
- if(count){
-  const w=trim[n]?11:n===23?20:count*3.7+8,h=n===23?27.2:n===59?31.5:n===44?36:count*6.6;
+ if(model||trim[n]){
+  const w=model?.w||11,d=model?.d||9,y=model?.base||9;
   bank(0,0,82,68,0,2);
-  slope(g,stone,0,2,0,w+12,7,w*.81+12,.76);
-  for(let k=0;k<4;k++)slope(g,0x726f62,0,2+k*1.7,0,(w+12)*(1.01-.058*k),.18,(w*.81+12)*(1.01-.058*k),1);
-  keep(0,0,9,count,w,h);
+  slope(g,stone,0,2,0,w+12,y-2,d+12,.76);
+  if(!model){
+   keep(0,0,y,trim[n],w,trim[n]*6.6);
+  }else drawKeep(g,low,n,0,0,y);
   function wing(x,z,size,levels,tall){
    slope(g,stone,x,1,z,size+9,7,size+9,.8);
    keep(x,z,8,levels,size,tall);
@@ -425,24 +381,16 @@ function fort(g,q){
    wing(-9,-23,n===44?15:17,3,n===44?17:22);
    passage(-9,-18,-4,-9);
   }
-  if(n===54||n===44){
-   for(const s of [-1,1]){
-    const x=s*w*.193;
-    box(g,0xebbb37,x,9+h+1.04,0,.89,2.28,1.21,s*.48);
-    box(g,0xf4c94b,x-s*.63,9+h+2,0,1.34,.7,1.11,-s*.2);
-    if(n===54){
-     box(g,0x242b31,0,h+5.64,s*6.33,15,2.9,.4);
-     for(let i=-4;i<=4;i++)box(g,0xeabb4a,i*1.75,h+5.58,s*6.6,.31,2.81,.2);
-    }
-   }
-  }
+  if(model)enclosure(g,n,low,keep,wing,passage);
+  if([36,43,50,64,68,78,81,83,84,91,92].includes(n))return;
   for(const i of [-1,1]){
-   const x=26*i;
-   box(g,white,x,3.48,-4,2.1,3.1,34);
-   box(g,tile,x,5.17,-4,2.82,.52,34);
-   if(n===81||i===1&&n===23)keep(x,14,2,2,11,11);
+   const x=28*i;
+   box(g,white,x,3.48,-4,1.78,3.1,34);
+   box(g,tile,x,5.17,-4,2.51,.46,34.24);
+   if(!low)for(let j=-5;j<=5;j++)box(g,0x292a28,x,3.74,-4+2.72*j,1.84,.62,.29);
+   if(i===1&&n===23)keep(x-3,14,2,2,11,11);
   }
-  if(n===23)box(g,white,18,4,10,12,4,4);
+  if(n===23){box(g,white,18,4,10,12,4,4);box(g,tile,18,6.13,10,12,.42,4.83)}
   return;
  }
  const steep=q.type==='山城'||n===56,earth=[1,5,7,15,16,18,20,24,40,46,88,119,120,121].includes(n);

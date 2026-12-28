@@ -1402,6 +1402,37 @@ function pickupTrip(craft,berth,player){
  return {a,p,step,call:()=>Roam.prototype.toggleReturn.call(game),map:()=>game.returnHome(true)};
 }
 
+test('an uphill pickup clears the deployed owl tail and the rear turret before landing',()=>{
+ // Buildings at the meeting point lift the deck well above the caller.
+ // The dummy rig used by the general route tests has no moving tail.
+ const world={above:(_x,z)=>z<510?167:5,groundAt:()=>5};
+ const a=dock(world,takeoff,{x:0,z:0,y:255,yaw:0,lift:0,hold:true},'owl');
+ const h={dock:a,ship:airship(new T.Scene(),'owl'),saveShip(){}};
+ let p;
+ const floor=(x,z)=>deckFloor(a,x,z,p?.y??0)??5;
+ p=new Soar(floor,floor);
+ p.resolveMotion=(v,prev)=>keepOutsideShip(a,v,prev);
+ const game={p,world,nest:{estate:h,data:{},destination:()=>a},follow:{center(){}},toast(){},
+  atNest:Roam.prototype.atNest,returnHome:Roam.prototype.returnHome};
+ for(const retry of [false,true]){
+  Object.assign(p,{x:0,z:retry?a.z+12.15:550,y:retry?a.y-2.01:5.025,heading:0,grounded:!retry});
+  Roam.prototype.toggleReturn.call(game);
+  assert.equal(!!p.guide.meet,!retry);
+  let cleared=false,crossed=false;
+  for(let i=0;i<600&&p.guide;i++){
+   Homestead.prototype.sail.call(h,game,.05,seasons[0]);
+   p.tick(.05,{vessel:a});
+   if(p.guide?.meet)continue;
+   const local=aboard(a,p.x,p.z);
+   if(local.z<-14&&p.y>a.y+1.65)cleared=true;
+   if(local.z>-9&&local.z<-6){
+    assert.ok(cleared&&p.y>a.y+1.28);crossed=true;
+   }
+  }
+  assert.ok(a.feathers?.length&&crossed&&p.grounded&&!p.guide&&a.hold);
+  assert.equal(p.y,a.y+.025);
+ }
+});
 test('B launches all ships from the summit, slows near the meeting point and boards via the stern',()=>{
  for(const craft of Object.keys(airframes)){
   const {a,p,call,step}=pickupTrip(craft,{...summit,y:8854,field:true},{x:summit.x,z:summit.z+13870,y:8855});

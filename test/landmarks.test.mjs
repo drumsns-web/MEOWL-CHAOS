@@ -95,6 +95,42 @@ test('Famous buildings and subsidiary keeps have roof surfaces above terrain',()
   assert.ok(w.footing(q.x+dx,q.z+dz)>q.base+20,q.name);
  }
 });
+test('Regional models keep their characteristic roof heights and light meshes',()=>{
+ const checks=[
+  [401,0,9.7,19],[407,0,0,16],[409,0,40,13],[411,0,0,16],
+  [412,0,0,31],[417,0,0,14],[421,0,0,15],[426,0,0,14],
+  [430,0,0,22],[432,-43,12,17],[434,0,2,25],[438,0,0,20],
+  [440,0,0,17],[442,0,12.68,26],[447,0,0,30]
+ ];
+ for(const soft of [true,false]){
+  const m=monuments(projectJapan,()=>0);m.init();
+  const tick=m.attach(new Scene(),soft);
+  for(const [id,x,z,min] of checks){
+   const q=m.sights.find(s=>s.id===id);tick(q.preview);
+   assert.ok(m.floor(q.x+x,q.z+z,false)>min,q.name);
+   assert.ok(q.root.children[0].geometry.index.count/3<(soft?13000:16000),q.name);
+  }
+  tick({x:0,y:1e5,z:0});
+ }
+});
+test('Kotoku-in front view, folded legs and incense burner share the rendered surfaces',()=>{
+ for(const soft of [true,false]){
+  const m=monuments(projectJapan,()=>0),scene=new Scene();m.init();
+  const q=m.sights.find(q=>q.id===414);
+  m.attach(scene,soft)(q.statueView.preview);
+  const top=(x,z)=>m.floor(q.x+x,q.z+z,false);
+  assert.equal(q.h,13.35);
+  assert.ok(destinationMatch(q,'高徳院'));
+  assert.equal(q.statueView.eye.x,q.x);
+  assert.ok(q.statueView.eye.z>q.z+10);
+  assert.ok(top(0,0)>12.9&&top(-4,2)>3&&top(4,2)>3);
+  assert.ok(top(0,9.76)>2&&top(0,12)<.1);
+  const geo=q.root.children[0].geometry;
+  geo.computeBoundingBox();
+  assert.ok(Math.abs(geo.boundingBox.max.y-q.h)<.025);
+  assert.ok(geo.index.count/3<(soft?20000:80000));
+ }
+});
 test('Tokyo preview keeps both the temple and tower within the scene geometry budget',()=>{
  for(const soft of [true,false]){
   const m=monuments(projectJapan,w.height),scene=new Scene();

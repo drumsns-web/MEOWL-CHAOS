@@ -742,18 +742,21 @@ export class Soar{
       else if(q.ship&&!q.final){
         const s=Math.sin(q.yaw),c=Math.cos(q.yaw);
         const x=-dx*c-dz*s,z=dx*s-dz*c;
-        // Approach the open end of the deck from clear air. If we are
-        // behind the cabin, round its side before matching deck height.
-        if(z>-9&&Math.abs(x)<25&&z<36){
-          const h=this.y-q.y;
+        // The deployed tail reaches 12.29 m aft, below deck level. Back
+        // out from under it before climbing, then line up in clear air.
+        const stern=18,h=this.y-q.y;
+        if(z>-15&&Math.abs(x)<25&&z<36){
           if(z>1&&h<23&&h>-6&&!(h>=5.92&&h<7)){
             q.side??=x<0?-19:19;
-            const targetZ=Math.abs(x)>16?-12:z;
+            const targetZ=Math.abs(x)>16?-stern:z;
             dx=(q.side-x)*c-(targetZ-z)*s;dz=(q.side-x)*s+(targetZ-z)*c;
-          }else{dx=(z+12)*s;dz=-(z+12)*c}
+          }else{dx=(z+stern)*s;dz=-(z+stern)*c}
           approachHeight=this.y;
-        }else if(Math.hypot(x,z+12)<3.4&&Math.abs(this.y-q.y-1.45)<2.4)q.final=true;
-        else {dx+=s*12;dz-=c*12}
+        }else if(Math.hypot(x,z+stern)<2.8&&h>=1.8&&h<3.5)q.final=true;
+        else {
+          dx+=s*stern;dz-=c*stern;
+          if(Math.hypot(dx,dz)<5)approachHeight=q.y+2.35;
+        }
       }
       // Centre the approach and clear the intact stern rail before descending.
       if(q.ship&&q.final){

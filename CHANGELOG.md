@@ -4,6 +4,42 @@
 
 タイトル右上に表示される番号が現在のバージョンです。以前の画面のままなら「更新」を押してください。更新ボタンがないバージョンでは、ブラウザで再読み込みしてください。
 
+## v4.39.5　「日本の空」のお城48か所を改良
+
+- 天守のある46か所で、屋根の重なりや破風、壁の色、廻縁を作り分けました。姫路城では白い大天守と三つの小天守、松本城では黒い板張りと朱色の月見櫓、熊本城では大小の天守と高い石垣を見比べられます。
+- 二条城は二の丸御殿と庭園、首里城は朱色の正殿と縞模様の広場を配置しました。飛行船の操縦席から飛行マップを開き、立体物をONにして城名を検索してください。
+- [対象のお城と参考資料](CASTLES.md)。ゲーム用に寸法や配置を簡略化し、遠景や軽量表示では格子や瓦の細部を省いています。
+- 今回の公開版には、下記の飛行船への帰還修正と名所16か所の更新も含めました。
+
+## v4.39.4　飛行船への帰還を修正し、「日本の空」の名所16か所を改良
+
+- 「迎えを呼ぶ」でミャウルが後方銃座の付近に引っかかることがありました。船尾から離れて高度を合わせ、手すりを越えてからデッキへ降りるようにしました。
+- 飛行船の操縦席で飛行マップを開き、「高徳院」で検索して「鎌倉大仏」を選択。「立体物 ON」で「大仏を正面から見る」が使えます。動くと通常の視点に戻ります。
+- 札幌市時計台、日光東照宮の陽明門、金沢駅の鼓門、金閣寺、出雲大社の神楽殿、道後温泉本館などの外観を見直しました。寺社の屋根は軒先から隅へなめらかに反らせています。
+
+### 外観の参考資料と変更箇所
+
+名所の写真や公的な解説を参考にしたゲーム用の簡易模型です。実物との位置関係や細部には差があります。写真や第三者の3Dデータを同梱せず、近づいたときに描画します。
+
+| 名所と参考資料 | 見どころ |
+| --- | --- |
+| [札幌市時計台](https://sapporoshi-tokeidai.jp/) | 四面の時計、赤い切妻屋根と星 |
+| [会津さざえ堂](https://www.aizukanko.com/spot/138) | 六角の木造外壁と斜めにめぐる庇 |
+| [日光東照宮](https://www.city.nikko.lg.jp/material/files/group/42/miraietodoketainikko_compressed.pdf#page=11) | 陽明門の白い柱、金の縁取りと正面の唐破風 |
+| [川越 時の鐘](https://www.city.kawagoe.saitama.jp/kanko/k-spots/1011557/1011562.html) | 透ける木組みと鐘 |
+| [犬吠埼灯台](https://www.tokokai.org/tkkwp/wp-content/uploads/2018/02/04_inubou_leaflet-1.pdf) | 白い手すりの展望回廊と灯室 |
+| [鎌倉大仏](https://www.kotoku-in.jp/characteristic.html) | 伏し目の顔、螺髪、衣、組んだ手と脚、石の台座と香炉 |
+| [金沢駅 鼓門](https://www.kanazawa-kankoukyoukai.or.jp/spot/detail_10050.html) | ねじれた柱、反った屋根と背後のもてなしドーム |
+| [白川郷](https://www.vill.shirakawa.lg.jp/1279.htm) | 和田家を参考にした合掌造りと妻側の窓 |
+| [金閣寺](https://ja.kyoto.travel/tourism/single02.php?category_id=9&tourism_id=2251) | 三層の幅、欄干、屋上の鳳凰 |
+| [潮岬灯台](https://www.town.kushimoto.wakayama.jp/kanko/shionomisaki/shionomisaki.html) | 塔の石積みと灯室 |
+| [出雲大社](https://izumooyashiro.or.jp/kaguraden) | 神楽殿の大屋根、ねじった大しめ縄と房 |
+| [原爆ドーム](https://www.city.hiroshima.lg.jp/atomicbomb-peace/1036658/1021107/1015127.html) | 楕円の階段室、鉄骨と窓の開口 |
+| [道後温泉本館](https://www.pref.ehime.jp/uploaded/attachment/172646.pdf#page=87) | 重なる棟、玄関の唐破風、振鷺閣の白鷺 |
+| [門司港駅](https://www.jrkyushu.co.jp/company/mojiko_sta/ekiannai/01gaikan.html) | 中央棟の時計とマンサード屋根、左右の平屋 |
+| [大浦天主堂](https://www.nagasaki-tabinet.com/houjin/photo/122) | 正面の尖頭アーチ、尖塔と十字架 |
+| [残波岬灯台](https://www.tokokai.org/tkkwp/wp-content/uploads/2018/02/15_zanpa_leaflet-1.pdf) | 塔と低い付属棟、展望回廊 |
+
 ## v4.39.3　「日本の空」で飛び立つと画面が止まる不具合を修正
 
 - 飛行船のデッキから飛び立つと、羽音や環境音が続いたまま画面が止まる不具合を修正しました。建物のそばで翼をたたむ処理も引き続き使えます。

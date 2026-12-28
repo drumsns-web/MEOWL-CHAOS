@@ -663,7 +663,8 @@ function portChart(game,selected,resetList=false){
       }
       objects.textContent=japanObjects?'立体物 ON':'立体物 OFF';
       objects.setAttribute('aria-pressed',String(japanObjects));
-      approaches.hidden=!game.piloting||!japanObjects||!(spot.views||spot.gateView);
+      approaches.hidden=!game.piloting||!japanObjects||!(spot.views||spot.gateView||spot.statueView);
+      $('viewDaibutsu').hidden=!spot.statueView;
       $('viewKaminari').hidden=!spot.gateView;
       $('viewTorii').hidden=$('viewOmura').hidden=!spot.views;
       set('courseHelp',help+(!photos?'軽量3Dでは内蔵の地形を表示します。':'')+
@@ -700,6 +701,11 @@ function portChart(game,selected,resetList=false){
       game.toast(game.sightView?site.name+'　移動で操縦席に戻ります':site.name+'の上空に移動しました',2.1);
     };
     trial.onclick=()=>previewSite(spot);
+    $('viewDaibutsu').onclick=()=>{
+      const q=spot.statueView;
+      const back=Math.max(0,8.7/(innerWidth/innerHeight)-12);
+      previewSite({...q,eye:{...q.eye,z:q.eye.z+back}});
+    };
     $('viewKaminari').onclick=()=>{
       const q=spot.gateView;
       const back=Math.max(0,7.1/(innerWidth/innerHeight)-5);

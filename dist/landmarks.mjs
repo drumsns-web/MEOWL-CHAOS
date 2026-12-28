@@ -1,4 +1,6 @@
 import * as T from './vendor/three.module.min.js';
+import {kamakura} from './kotoku.mjs';
+import {regional,yomeimon,kagura} from './regional.mjs';
 import {box,shape} from './village.mjs';
 import {barrel,line,turn,face,vec,bands,parkTree} from './tokyo.mjs';
 
@@ -18,7 +20,7 @@ export const landmarks=[
  [411,"川越 時の鐘","埼玉県",35.9234889,139.4833139,"川越 小江戸",17,28,[20,47,24]],
  [412,"犬吠埼灯台","千葉県",35.70778,140.86861,"銚子 犬吠崎",32,30,[28,64,34]],
  [413,"皇居・二重橋","東京都",35.6797,139.7535,"千代田区 皇居外苑 正門石橋 正門鉄橋 伏見櫓 宮殿",39,360,[96,157,55]],
- [414,"鎌倉大仏","神奈川県",35.316722,139.5361472,"高徳院 長谷 鎌倉 寺院",14,34,[23,54,24]],
+ [414,"鎌倉大仏","神奈川県",35.316722,139.5361472,"高徳院 長谷 鎌倉 寺院 鎌倉の大仏 阿弥陀如来",13.35,36,[12,31,23]],
  [415,"朱鷺メッセ","新潟県",37.9261639,139.0600028,"新潟 万代島ビル",143,120,[96,221,136]],
  [416,"富岩運河環水公園 天門橋","富山県",36.709444,137.213333,"富山 天門橋",25,95,[86,99,42]],
  [417,"金沢駅 鼓門","石川県",36.5777,136.6488,"金沢 もてなしドーム",29,75,[-120,60,55]],
@@ -36,7 +38,7 @@ export const landmarks=[
  [429,"東大寺 大仏殿","奈良県",34.688987,135.839837,"奈良 東大寺大仏殿 寺院",53,98,[67,155,76]],
  [430,"潮岬灯台","和歌山県",33.4375,135.75444,"串本",23,27,[22,51,27]],
  [431,"夢みなとタワー","鳥取県",35.519615,133.259521,"境港 夢みなと公園",43,39,[34,79,46]],
- [432,"出雲大社","島根県",35.401944,132.685444,"出雲 神社 大しめ縄",28,88,[61,139,57]],
+ [432,"出雲大社","島根県",35.401944,132.685444,"出雲 神社 神楽殿 大しめ縄",28,88,[61,139,57]],
  [433,"大原美術館","岡山県",34.59611,133.77056,"倉敷 美観地区",17,38,[26,60,28]],
  [434,"原爆ドーム","広島県",34.39556,132.45361,"広島 平和記念公園",26,41,[28,65,35]],
  [435,"錦帯橋","山口県",34.1677389,132.178175,"岩国 錦川",15,123,[-110,185,71]],
@@ -82,21 +84,34 @@ function oval(g,c,x,y,z,a,b=a,d=a){return shape(g,orb,c,x,y,z,a,b,d)}
 function beam(g,c,x,y,z,X,Y,Z,w,d=w){line(g,c,vec(x,y,z),vec(X,Y,Z),w,d)}
 const signs=[-1,1];
 function roof(g,x,y,z,w,d,h,c=tile,peak=.54){
- // Swept eaves, convex hip ridges and a narrower crown.
- const corners=(a,b,l)=>[[a,b],[-a,b],[-a,-b],[a,-b]].map(([u,v])=>vec(x+w*u,y+l*h,z+d*v));
- const rings=[corners(.5,.5,0),corners(.39+.07*peak,.28,.32),corners(.5*peak,.018,1)];
- const xyz=[],ix=[];
+ // Each eave rises continuously toward its two corners. Keep the ridge
+ // and fascia on this same surface so they meet even on shallow roofs.
+ const rings=[[.5,.5,0],[.39+.07*peak,.28,.32],[.5*peak,.018,1]];
+ const xyz=[],ix=[],N=g.userData.low?4:8;
+ const point=(k,j,i)=>{
+  const [a,b,rise]=rings[j],t=1-i*2/N;
+  const lift=.119*(1-rise)*t**4;
+  const u=[t,-1,-t,1][k],v=[1,t,-1,-t][k];
+  return vec(x+w*a*u,y+(rise+lift)*h,z+d*b*v);
+ };
  for(let k=0;k<4;k++){
-  const next=(k+1)%4;
-  for(let m=0;m<2;m++){
-   const start=xyz.length/3;
-   for(const p of [rings[m][k],rings[m][next],rings[m+1][k],rings[m+1][next]])xyz.push(...p.toArray());
-   ix.push(start,start+2,start+1,start+1,start+2,start+3);
-   line(g,c===tile?0x586473:c,rings[m][k],rings[m+1][k],Math.max(.2,w*.013));
+  const first=xyz.length/3;
+  for(let j=0;j<3;j++){
+   for(let i=0;i<=N;i++){
+    const a=point(k,j,i);
+    xyz.push(a.x,a.y,a.z);
+    if(!i||!j)continue;
+    const n=first+j*(N+1)+i;
+    ix.push(n-N-2,n-1,n-N-1,n-N-1,n-1,n);
+   }
+   if(j)line(g,c===tile?0x586473:c,point(k,j-1,0),point(k,j,0),Math.max(.2,w*.013));
   }
-  const a=rings[0][k],b=rings[0][next],v=a.clone().lerp(b,.16);
-  line(g,c,v,b.clone().lerp(a,.16),.35);
-  for(const t of [a,b])line(g,c,t.clone().lerp(t===a?b:a,.16),t.clone().add(vec(0,h*.15,0)),.45);
+  for(let i=0;i<N;i++){
+    const a=point(k,0,i),b=point(k,0,i+1);
+    const n=xyz.length/3;
+    xyz.push(a.x,a.y,a.z,b.x,b.y,b.z,a.x,y-.27,a.z,b.x,y-.27,b.z);
+    ix.push(n,n+1,n+2,n+2,n+1,n+3);
+  }
  }
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
  geo.setIndex(ix);geo.computeVertexNormals();
@@ -978,14 +993,6 @@ function kaminarimon(g){
 function temple(g,n){
  const dark=[6,20,29,32,48,52,56,59,61].includes(n),post=dark?cedar:vermilion;
  if(n===6||n===19){pagoda(g,0,0,n===6?29:20,5,post);return}
- if(n===7){
-  for(let j=0;j<3;j++){
-   barrel(g,wood,0,0,j*5,5,5,4.8,6);
-   barrel(g,tile,0,0,j*5+4,6.5,2,j===2?.4:4,6);
-   for(let k=0;k<6;k++)box(g,cedar,0,1.4+j*5,0,.55,2.8,10,0,k*pi/6);
-  }
-  return;
- }
  if(n===52||n===55||n===29||n===20){
   const zo=n===52,asa=n===55,tod=n===29;
   const w=zo?57:asa?51:tod?60:31,d=zo?52:asa?54:tod?53:57,h=zo?40:asa?33:tod?49:30;
@@ -1045,21 +1052,37 @@ function temple(g,n){
   }
   if(n===26){
    for(let j=0;j<3;j++){
-    const a=14-j*2;
-    const b=.6+j*4.38;
-    box(g,j?0xf5bb26:white,0,b+1.55,0,a*.81,3.1,a*.81);
-    for(const s of signs)for(let i=-2;i<=2;i++){
-     const frame=j?0xffda5f:cedar;
-     box(g,frame,i*a*.188,b+1.6,s*a*.42,.34,3.1,.44);
-     box(g,frame,s*a*.42,b+1.6,i*a*.188,.44,3.1,.34);
-     box(g,ink,i*a*.161,b+1.74,s*a*.407,a*.09,1,.15);
-     box(g,frame,0,b+1,s*a*.461,a*.92,.22,.21);
+    const a=[14,13,8.9][j],b=.6+j*4.26,frame=j?0xf5ca62:cedar;
+    box(g,j?0xd99f30:white,0,b+1.55,0,a*.79,3.1,a*.79);
+    for(const s of signs){
+     for(let i=-2;i<=2;i++){
+      box(g,frame,i*a*.188,b+1.6,s*a*.42,.26,3.1,.31);
+      box(g,frame,s*a*.42,b+1.6,i*a*.188,.31,3.1,.26);
+      box(g,ink,i*a*.161,b+1.74,s*a*.403,a*.109,1.42,.15);
+      box(g,ink,s*a*.403,b+1.74,i*a*.161,.15,1.42,a*.109);
+     }
+     for(const y of [.38,1.09]){
+      box(g,frame,0,b+y,s*a*.47,a*.96,.14,.13);
+      box(g,frame,s*a*.47,b+y,0,.13,.14,a*.96);
+     }
+     for(let m=-4;m<=4;m++){
+      box(g,frame,m*a*.115,b+.64,s*a*.47,.12,1.07,.13);
+      box(g,frame,s*a*.47,b+.64,m*a*.115,.13,1.07,.12);
+     }
     }
-    box(g,wood,0,b,0,a*.94,.29,a*.94);
-    roof(g,0,b+3.2,0,a*1.09,a*1.09,1.51,tile,j===2?.07:.75);
-
+    box(g,j?gold:wood,0,b,0,a*.98,.29,a*.98);
+    roof(g,0,b+3.2,0,a*1.16,a*1.16,1.48,0x474034,j===2?.07:.68);
    }
-   for(const s of signs)box(g,gold,s*.59,15,0,1.65,.34,.66,s*.45);
+   // Phoenix with separated wings, neck and sweeping tail.
+   oval(g,gold,0,14.39,0,.32,.42,.59);
+   beam(g,gold,0,14.46,.36,0,15.14,.56,.22);
+   oval(g,gold,0,15.18,.56,.21,.23,.27);
+   beam(g,gold,0,15.12,.62,0,15.02,.99,.12);
+   for(const s of signs){
+    beam(g,gold,0,14.46,0,s*.89,15.14,-.25,.22,.46);
+    for(let j=0;j<3;j++)beam(g,gold,s*.86,15.09,-.09-j*.18,s*(1.17-j*.09),15.49-j*.09,-.18-j*.24,.15);
+    beam(g,gold,0,14.4,-.4,s*.14,14.84,-1.23,.14);
+   }
    hall(g,15,-12,0,12,10,7,wood);
   }else{
    hall(g,0,0,0,18,19,15);
@@ -1124,10 +1147,7 @@ function temple(g,n){
  for(const s of signs)hall(g,s*23,-5,raised,14,22,12,post,roofColor);
  if(n===32){
   for(const s of signs)for(const t of signs)beam(g,wood,s*8,19,t*6,s*8,27,-t*3,.8);
-  for(let j=-8;j<=8;j++){
-   oval(g,0xcc9b5a,j*.89,7+j*j*.024,12,.95,1.15,.82);
-   if(j%4===0)barrel(g,0xb38b54,j*.89,12,4+j*j*.024,1.1,2.5,.65,10);
-  }
+  kagura(g,g.userData.low);
  }
  torii(g,0,65,14,n===9?stone:post);
  if(n===57){
@@ -1148,27 +1168,25 @@ function temple(g,n){
    box(g,wood,0,y,44+i,6,.43,1.25,0,0,i*.096);
    for(const s of signs)box(g,vermilion,s*2.9,y+1,44+i,.3,1.81,.32);
   }
- }else gate(g,0,40,n===9?14:13,n===9?gold:post,false);
+ }else if(n===9)yomeimon(g,g.userData.low,roof);
+ else if(n!==32)gate(g,0,40,13,post,false);
  if(n===9){
   pagoda(g,-31,54,29);
   for(const s of signs){
    hall(g,s*20,40,0,24,7,6,vermilion,tile,white);
-   for(const y of [4,6,8])box(g,gold,s*4.3,y,40,3,.35,4.8);
-   box(g,white,s*3.1,3.6,42,.7,6,.82);
-   roof(g,s*4,7,40,6,7,1.7,ink);
   }
   hall(g,0,-29,0,30,24,20,gold,tile,vermilion);
  }
  if(n===56)for(const s of signs)hall(g,s*36,10,0,8,79,8,cedar,copper);
 }
 
-function statue(g,n,h){
- const seated=n===14,c=n===4?0xf1eee6:0x49756b;
- barrel(g,stone,0,0,0,h*(seated?.42:.16),h*.08,h*(seated?.36:.14));
- oval(g,c,0,h*.144,0,h*(seated?.39:.14),h*.06,h*(seated?.31:.14));
- barrel(g,c,0,0,h*.16,h*(seated?.31:.122),h*.52,h*(seated?.171:.096));
- oval(g,c,0,h*.58,0,h*(seated?.24:.122),h*.151,h*.098);
- const r=h*(seated?.143:.071);
+function standingStatue(g,n,h){
+ const c=n===4?0xf1eee6:0x49756b;
+ barrel(g,stone,0,0,0,h*.16,h*.08,h*.14);
+ oval(g,c,0,h*.144,0,h*.14,h*.06,h*.14);
+ barrel(g,c,0,0,h*.16,h*.122,h*.52,h*.096);
+ oval(g,c,0,h*.58,0,h*.122,h*.151,h*.098);
+ const r=h*.071;
  oval(g,c,0,h*.827,0,r,h*.106,r);
  oval(g,n===4?white:0x35544a,0,h*.883,-r*.14,r*1.03,h*.075,r);
  oval(g,c,0,h*.957,0,r*.46,h*.042,r*.48);
@@ -1176,8 +1194,7 @@ function statue(g,n,h){
   oval(g,c,s*r,h*.795,0,r*.16,h*.045,r*.2);
   oval(g,ink,s*r*.43,h*.835,.92*r,r*.179,.005*h,.08*r);
   oval(g,c,s*r*1.36,h*.524,0,r*.59,h*.168,r*.66).rotation.z=.22*s;
-  if(seated)oval(g,c,s*r*1.05,h*.265,r*.93,r*1.52,h*.111,r*.83);
-  oval(g,c,s*r*.82,h*(s>0&&!seated?.578:.41),r*1.25,r*.54,h*.086,r*.41);
+  oval(g,c,s*r*.82,h*(s>0?.578:.41),r*1.25,r*.54,h*.086,r*.41);
  }
  oval(g,c,0,h*.807,r,.14*r,h*.024,r*.17);
  if(n===4)barrel(g,c,0,0,h*.904,r*.91,h*.095,r*.44,10);
@@ -1241,12 +1258,6 @@ function observation(g,n,h,low){
   for(const s of signs)box(g,0xe3e73b,s*3,60,3.14,3.8,4,.3);
   return;
  }
- if([12,30,47].includes(n)){
-  bands(g,0,0,[[0,4.7],[h-7,2.65,white],[h-6,3.83,white],[h-5,3.83,white],[h-2,1.98,glass],[h,0.19,white]],24);
-  box(g,white,8,3,0,12,6,8);box(g,tile,8,6,0,12.2,.38,8.3);
-  for(let j=0;j<12;j++)box(g,metal,0,h-4.42,0,7.55,.18,.16,0,j*pi/12);
-  return;
- }
  if(n===5){
   face(g,0x57849c,0,0,0,106,20,20,low?12:5);
   for(const s of signs)for(const k of signs){
@@ -1305,58 +1316,21 @@ function skyline(g,n,h,low){
 }
 
 function heritage(g,n){
- if(n===2||n===11){
-  const a=n===2?2.25:1.8;
+ if(n===2){
+  const a=2.25;
   for(const s of signs)for(let j=-1;j<=1;j++)barrel(g,cedar,s*a,j*a*2,0,.48,15,.4,10);
   for(let j=1;j<=3;j++)box(g,wood,0,j*4.3,0,6,.68,10.8);
-  if(n===2)for(const s of signs)for(let j=-1;j<=1;j++)barrel(g,0x986d39,s*23,j*21,0,9,7,1,12);
-  else{box(g,cedar,0,12,0,4,4,7);roof(g,0,14,0,7,10,3)}
+  for(const s of signs)for(let j=-1;j<=1;j++)barrel(g,0x986d39,s*23,j*21,0,9,7,1,12);
   return;
  }
- if(n===17){
-  const red=0x8e462e;
-  for(const s of signs)for(let j=0;j<22;j++){
-   const a=j*tau/22;
-   beam(g,red,s*8+Math.cos(a)*3,0,Math.sin(a)*3,s*9+Math.cos(a+2.2)*6,12,Math.sin(a+2.2)*6,.45);
-   beam(g,metal,s*58,0,-40,0,28,-40+1.45*j,1);
-  }
-  for(let i=-17;i<=17;i++)box(g,red,i,15+i*i*.009,0,1.14,.92,15,i*.018);
-  turn(g,2.06);return;
- }
- if(n===21){
-  for(let i=-2;i<=2;i++)for(let j=-1;j<=1;j++){
-   const x=i*27,z=j*37+(i%2)*7;
-   box(g,wood,x,2,z,11,4,21);
-   for(const s of signs){
-    box(g,0x6c5943,x+s*3.34,9,z,13.75,1.32,24,-s*1.04);
-    for(let k=0;k<3;k++)box(g,cedar,x,5+k*2.7,z+s*10.49,10-k*3,2.65,.35);
-    box(g,glass,x,6,z+s*10.7,4,1.65,.3);
-   }
-  }
-  return;
- }
- if(n===34){
-  for(let i=0;i<16;i++){
-   const a=i*tau/16;
-   beam(g,ink,5*Math.sin(a),19,5*Math.cos(a),3*Math.sin(a),24,3*Math.cos(a),.21);
-   beam(g,ink,3*Math.sin(a),24,3*Math.cos(a),0,26,0,.19);
-  }
-  barrel(g,stone,0,0,0,5.3,19);
-  for(const s of signs){
-   box(g,0x947c6e,s*10,6,0,12,12,14);
-   for(let i=0;i<5;i++)for(let j=0;j<3;j++)box(g,ink,s*(5+i*2.3),2+j*4,7,1.53,2.4,.21);
-  }
-  return;
- }
- if(n===38){hall(g,0,0,0,32,23,14,cedar);hall(g,0,0,8,22,17,9,cedar);hall(g,0,0,15,7,7,6,vermilion);return}
  if(n===41){gate(g,0,0,14,vermilion,false);return}
- const red=n===3||n===44,w=n===40?49:25,c=red?0xa64f37:white;
+ const red=n===3||n===44,w=25,c=red?0xa64f37:white;
  box(g,c,0,5,0,w,10,16);
  for(const s of signs)for(let j=-4;j<=4;j++){
   for(const y of [3,7.5])box(g,glass,j*w*.106,y,s*8.1,1.42,2.86,.4);
   box(g,white,(j+.5)*w*.105,5,s*8.23,.47,10,.64);
  }
- roof(g,0,10,0,w+3,19,n===46?3:5,n===1?0x9e2c24:n===40?copper:tile);
+ roof(g,0,10,0,w+3,19,n===46?3:5,tile);
  if(red){
   for(const s of signs){
    barrel(g,c,s*10,7,0,3.51,13,3.5,8);
@@ -1367,19 +1341,6 @@ function heritage(g,n){
  }else if(n===33){
   for(let j=-2;j<=2;j++)barrel(g,stone,j*3,10,0,.79,11);
   roof(g,0,11,10,18,6,4,stone);
- }else if(n===1||n===40||n===42){
-  box(g,c,0,9,8,6,16,5);
-  if(n===42){
-   barrel(g,tile,0,8,17,4,10,.15,6);
-   for(const x of [-9,9])barrel(g,tile,x,7,10,3,8,.17,6);
-   box(g,cedar,0,25,9,4,.48,.48);
-  }else{
-   roof(g,0,17,8,8,7,3,n===1?0xa72e29:copper,.05);
-   oval(g,ink,0,14,10.61,2.38,2.38,.21);
-   oval(g,white,0,14,10.67,2.07,2.07,.21);
-   for(let i=0;i<12;i++)box(g,ink,1.81*Math.sin(i*pi/6),14+1.81*Math.cos(i*pi/6),10.88,.14,.41,.14,-i*pi/6);
-   box(g,ink,.54,14.4,10.94,1.49,.18,.11,.63);box(g,ink,-.54,14.23,10.94,1.19,.16,.11,-.48);
-  }
  }
 }
 // Ise's two sanctuaries share a raised, unpainted timber frame. The
@@ -1563,15 +1524,17 @@ function shrine(g,q,low){
 export function drawLandmark(g,q,low){
  g.userData.low=low;
  const n=q.id-400;
+ if(regional(g,q,low,roof))return;
  if(q.shrineStyle)shrine(g,q,low);
  else if(n===13)palace(g);
  else if(n===53)rainbow(g,low);
  else if(n===54)odaiba(g,low);
  else if(n===66)yasukuni(g,low);
- else if([4,8,14].includes(n))statue(g,n,q.h);
+ else if(n===14)kamakura(g,low);
+ else if(n===4||n===8)standingStatue(g,n,q.h);
  else if([16,27,35,39,43].includes(n))waterfront(g,n);
- else if([5,12,18,30,31,36,45,47,49].includes(n))observation(g,n,q.h,low);
+ else if([5,18,31,36,45,49].includes(n))observation(g,n,q.h,low);
  else if([10,15,22,23,24,25,28,37,51].includes(n))skyline(g,n,q.h,low);
- else if([6,7,9,19,20,26,29,32,48,50,52].includes(n)||n>=55)temple(g,n);
+ else if([6,9,19,20,26,29,32,48,50,52].includes(n)||n>=55)temple(g,n);
  else heritage(g,n);
 }
