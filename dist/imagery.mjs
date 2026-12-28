@@ -69,16 +69,18 @@ function landmarkShade(ctx,root){
 }
 // One small local contact-shadow atlas projected onto the same sloping
 // terrain as the ortho imagery. Never paint a hovering flat quad.
-function shadows(urban,country,scenery){
+function shadows(urban,country,scenery,budget){
  const canvas=document.createElement('canvas');
- const n=1024,span=4608;
+ const n=budget?512:1024,span=4608;
  canvas.width=canvas.height=n;
  const ctx=canvas.getContext('2d'),map=new T.CanvasTexture(canvas),center=new T.Vector2(1e7,1e7);
  map.flipY=false;
  let revision=-1,last=0,shadowVersion=-1;
  function tick(p,now){
-  if(now-last<510||p.y>7600)return;
-  if(Math.abs(p.x-center.x)<145&&Math.abs(p.z-center.y)<145&&revision===urban.revision&&country.version===shadowVersion)return;
+  if(now-last<(budget?900:510)||p.y>7600||budget?.used||budget?.fast)return;
+  const spacing=budget?305:145;
+  if(Math.abs(p.x-center.x)<spacing&&Math.abs(p.z-center.y)<spacing&&revision===urban.revision&&country.version===shadowVersion)return;
+  if(budget)budget.used=true;
   last=now;revision=urban.revision;shadowVersion=country.version;
   center.set(p.x,p.z);
   ctx.resetTransform();ctx.clearRect(0,0,n,n);
@@ -120,10 +122,13 @@ export function photoFrame(tile,project,origin,axes){
  axes.set(ez/det,-ex/det,-dz/det,dx/det);
 }
 
-export function flightImagery(urban,country,scenery,project){
+export function flightImagery(urban,country,scenery,project,budget){
  const origin=new T.Vector2(),axes=new T.Vector4();
  const coarse=layer(12),mid=layer(14),fine=layer(16),layers=[coarse,mid,fine];
- const shade=shadows(urban,country,scenery);
+ const shade=shadows(urban,country,scenery,budget);
+ // Keep only a bounded number of compressed vector responses. Decoding and
+ // tessellation must not run in a burst between two animation frames.
+ const pending=new Map();
  const at=new T.Vector2(),active=new Map(),failed=new Map();
  let online=true,queue=[],wanted=new Set(),last=0,prev=null,velocity=0,loaded=0;
  try{online=localStorage.getItem('meowl-japan-tiles')!=='off'}catch{}
@@ -132,8 +137,15 @@ export function flightImagery(urban,country,scenery,project){
   online=value;strength.value=online?1:0;
   try{localStorage.setItem('meowl-japan-tiles',online?'on':'off')}catch{}
   for(const task of active.values())task.abort();
-  last=0;failed.clear();wanted.clear();queue=[];prev=null;velocity=0;
+  last=0;failed.clear();pending.clear();wanted.clear();queue=[];prev=null;velocity=0;
   if(!online){urban.trim(new Set());country.trim(new Set());loaded=0;for(const l of layers)for(const s of l.stamps)s.set(-9999,-9999,0)}
+ }
+ function install(bytes,x,y,z){
+  if(z===16&&!scenery.visible)return;
+  const map=readMap(bytes,x,y,z===14,scenery.visible);
+  if(scenery.visible)urban.add(x,y,z,map.blocks);
+  if(z===14)country.add(x,y,map);
+  loaded++;
  }
  async function load({x,y,z,id,l}){
   const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),8500);
@@ -146,24 +158,26 @@ export function flightImagery(urban,country,scenery,project){
    const image=l?await createImageBitmap(await r.blob()):new Uint8Array(await r.arrayBuffer());
    try{
     if(!online||!wanted.has(id)||ac.signal.aborted)return;
-    if(l)l.put(x,y,image);
-    else{
-     if(z===16&&!scenery.visible)return;
-     const map=readMap(image,x,y,z===14,scenery.visible);
-     if(scenery.visible)urban.add(x,y,z,map.blocks);
-     if(z===14)country.add(x,y,map);
-    }
-    loaded++;
+    if(l){l.put(x,y,image);loaded++}
+    else if(budget)pending.set(id,{x,y,z,image});
+    else install(image,x,y,z);
    }finally{image.close?.()}
   }catch{
    if(online&&wanted.has(id))failed.set(id,performance.now()+90000);
   }finally{clearTimeout(timer);active.delete(id)}
  }
+ function flush(now){
+  if(!pending.size||budget.used)return;
+  const [id,{x,y,z,image}]=pending.entries().next().value;
+  pending.delete(id);budget.used=true;
+  try{install(image,x,y,z)}catch{failed.set(id,now+90000)}
+ }
  function tick(dt,p,tile){
   const now=performance.now();
-   country.tick(dt,p);
-   if(scenery.visible)shade.tick(p,now);
-   else shade.center.set(1e7,1e7);
+  country.tick(dt,p);
+  if(scenery.visible)shade.tick(p,now);
+  else shade.center.set(1e7,1e7);
+  if(now-last<210)flush(now);
   if(!online)return;
   for(const l of layers)for(const s of l.stamps)s.z=Math.min(1,s.z+dt*1.3);
   if(now-last<210)return;
@@ -191,7 +205,7 @@ export function flightImagery(urban,country,scenery,project){
      const s=l.stamps[(x&3)+(y&3)*4];
      if(s.x===x-ox*k&&s.y===y-oy*k)continue;
     }
-    if(active.has(id)||failed.has(id))continue;
+    if(active.has(id)||pending.has(id)||failed.has(id))continue;
     queue.push({x,y,z,l,id,d:weight+Math.hypot(x+.5-u,y+.5-v)});
    }
   }
@@ -210,7 +224,10 @@ export function flightImagery(urban,country,scenery,project){
   }
   urban.trim(keep);country.trim(keep);
   queue.sort((a,b)=>a.d-b.d);
-  const slots=Math.min(2,4-active.size);
+  for(const id of pending.keys())if(!wanted.has(id))pending.delete(id);
+  if(budget)for(const [id,task] of active)if(!wanted.has(id))task.abort();
+  flush(now);
+  const slots=budget?Math.min(2,2-active.size-pending.size):Math.min(2,4-active.size);
   for(let i=0;i<slots&&queue.length;i++)load(queue.shift());
  }
  // Ground, roofs and walls use the same cached photo, tile validity and fade.
@@ -354,7 +371,7 @@ export function flightImagery(urban,country,scenery,project){
     outgoingLight*=1.-vec3(.53,.49,.4)*shadow;
     #include <opaque_fragment>`);
  }
- return {tick,shader,reset,tint,tintLandmark,get online(){return online},get loaded(){return loaded},get busy(){return active.size>0}};
+ return {tick,shader,reset,tint,tintLandmark,get online(){return online},get loaded(){return loaded},get busy(){return active.size+pending.size>0}};
 }
 
 // GSI vector tile

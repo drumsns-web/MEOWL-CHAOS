@@ -50,9 +50,15 @@ function decode(encoded){
  return cells;
 }
 export function destinationMatch(site,query){
- const text=[site.pref,site.name,site.iata,site.icao,site.aliases,site.name==='東京'?'新宿区':''].join(' ');
+ const text=[site.pref,site.name,site.name?.replace(/\s/g,''),site.iata,site.icao,site.aliases,site.name==='東京'?'新宿区':''].join(' ');
  return query.normalize('NFKC').toUpperCase().trim().split(/\s+/).every(word=>
    text.includes(word)||text.includes(word.replace(/(空港|飛行場|市)$/,'')||word));
+}
+// iPadOS may report a desktop platform and a fine primary pointer with a trackpad.
+export function mobileJapan(){
+ const device=globalThis.navigator;
+ return !!globalThis.matchMedia?.('(pointer: coarse)').matches||
+  (device?.maxTouchPoints>1&&/iPad|iPhone|MacIntel|Android/.test(device.platform+' '+device.userAgent));
 }
 export function makeJapan(showObjects=true){
  // All optional scenery shares one switch, including meshes created by late tile responses.
@@ -99,7 +105,9 @@ export function makeJapan(showObjects=true){
  sites.push(lighthouse);
  for(const q of [...sites,...fields])Object.assign(q,{waypoint:true,y:Math.ceil(height(q.x,q.z))+130});
  function place(x,z){
-  for(const q of places.sights)if((q.metro||q.regional||q.venue)&&(x-q.x)**2+(z-q.z)**2<Math.min(110,q.range+24)**2)return q.pref+' '+q.name;
+  for(const q of places.sights)if((q.metro||q.regional||q.venue)&&
+   ((x-q.x)**2+(z-q.z)**2<Math.min(110,q.range+24)**2||q.approach?.(x-q.x,z-q.z)<=0))
+   return q.pref+' '+q.name;
   if((x-lighthouse.x)**2+(z-lighthouse.z)**2<510**2)return '神奈川県 藤沢市 江の島'+(height(x,z)<.5?'沖':'');
   if((x-fuji.x)**2+(z-fuji.z)**2<5500**2)return '富士山';
   let near,dist=Infinity;
@@ -139,7 +147,8 @@ export function makeJapan(showObjects=true){
   return obstacle(x+dx,z+dz,.62)>y+.28||obstacle(x-dx,z-dz,.62)>y+.28;
  }
  const bridgeCeiling=(x,z)=>scenery.visible?places.ceiling(x,z):-Infinity;
- return {scenery,height,obstacle,get revision(){return urban.revision+(country?.version??0)},footing,blocks,tightSpace,bridgeCeiling,place,sites,seats,castles:places.castles,sights:[lighthouse,...places.sights],airports:fields,chart,renderChart,tint,snowCover,fuji,towns3D,urban,above,flightFloor,
+ const pilgrimage=places.sights.filter(q=>q.sacred);
+ return {pilgrimage,scenery,height,obstacle,get revision(){return urban.revision+(country?.version??0)},footing,blocks,tightSpace,bridgeCeiling,place,sites,seats,castles:places.castles,sights:[lighthouse,...places.sights],airports:fields,chart,renderChart,tint,snowCover,fuji,towns3D,urban,above,flightFloor,
   build(scene,soft,surface){
    scene.add(scenery);
    country=soft?null:countryside(scenery,height,projectJapan,urban,places);
@@ -158,7 +167,9 @@ function buildJapan(scene,soft,surface,country){
   grain.generateMipmaps=true;grain.magFilter=T.LinearFilter;
   grain.minFilter=T.LinearMipmapLinearFilter;grain.needsUpdate=true;
  }
- const imagery=soft?null:flightImagery(this.urban,country,scenery,projectJapan);
+ const mobile=mobileJapan();
+ const budget=mobile?{used:false,fast:false,x:NaN,z:NaN}:null;
+ const imagery=soft?null:flightImagery(this.urban,country,scenery,projectJapan,budget);
  const tile=new T.Vector2(),coord={setXY(i,x,y){tile.set(x+3600,y+1600)}};
  const update=terrainRings(scene,soft,surface,height,'日本列島',(mesh,step)=>{
   if(grain&&step<=2048){
@@ -166,14 +177,20 @@ function buildJapan(scene,soft,surface,country){
     g.setAttribute('aerial',new T.BufferAttribute(new Float32Array(g.attributes.position.count*2),2));
     cityStreets(mesh.material,localTown,grain,imagery);
    }
- },this.tint);
+ },this.tint,{staticTerrain:true,mobile});
  scene.userData.japan=true;scene.userData.paint=0;
  if(scene.fog){scene.fog.near=1200;scene.fog.far=19500}
  scene.userData.alpineRange=2800000;
- const skyline=cityView(scenery,this.towns3D,soft,this.urban,imagery);
+ const skyline=cityView(scenery,this.towns3D,soft,this.urban,imagery,budget);
  return {scene,scenery,imagery,urban:this.urban,trees:[],groundAt:height,above:this.above,perchAt:()=>null,
   change(i){scene.userData.paint=i},drawView(){},
   tick(dt,p){
+   if(budget){
+    // A map jump should immediately reveal the destination in detail.
+    const travel=Math.hypot(p.x-budget.x,p.z-budget.z);
+    budget.fast=travel<800&&travel>Math.max(.001,dt)*(budget.fast?155:230);
+    budget.x=p.x;budget.z=p.z;budget.used=false;
+   }
    if(scenery.visible)skyline(p);
    if(imagery){height(p.x,p.z,coord,0);imagery.tick(dt,p,tile)}
    const town=scenery.visible?districts.find(c=>Math.abs(c.site.x-p.x)<4200&&Math.abs(c.site.z-p.z)<4200&&!c.covered()):null;
@@ -338,7 +355,7 @@ function cityMaterial(){
  };
  return m;
 }
-function cityView(scene,neighborhoods,soft,urban,imagery){
+function cityView(scene,neighborhoods,soft,urban,imagery,budget){
  const box=new T.BoxGeometry(),{position,normal,uv}=box.attributes;
  const facades=[0x95ccde,0xcad9de,0xffdfba,0xc0d9d3,0xe1e0db,0x90b0c6].map(x=>new T.Color(x));
  const roof=new T.Color(0xe8e7d9);
@@ -356,7 +373,7 @@ function cityView(scene,neighborhoods,soft,urban,imagery){
  const detailed=soft?material:cityMaterial();
  imagery?.tint(material,'district');
  imagery?.tint(detailed,'city');
- const updateUrban=urban.attach(scene,detailed,soft,imagery?.tintLandmark);
+ const updateUrban=urban.attach(scene,detailed,soft,imagery?.tintLandmark,budget);
  function build(city){
   const p=[],n=[],col=[],tex=[],indices=[];
   function add(b,lo,hi,w,l,paint){
@@ -388,9 +405,12 @@ function cityView(scene,neighborhoods,soft,urban,imagery){
   updateUrban(p);
   for(const city of neighborhoods.list){
    const d2=(p.x-city.site.x)**2+(p.z-city.site.z)**2+p.y**2;
-   if(!city.mesh&&d2<21000**2)city.mesh=build(city);
+   if(!city.mesh&&d2<(budget?7100:21000)**2&&(!budget?.used||d2<1400**2)){
+    city.mesh=build(city);
+    if(budget)budget.used=true;
+   }
    if(city.mesh)city.mesh.visible=!city.covered();
-   if(city.mesh&&d2>25000**2){
+   if(city.mesh&&d2>(budget?9100:25000)**2){
     scene.remove(city.mesh);city.mesh.geometry.dispose();city.mesh=null;
    }
   }

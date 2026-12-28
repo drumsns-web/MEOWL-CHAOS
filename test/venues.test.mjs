@@ -9,7 +9,7 @@ test('Venue search includes the earlier domes, shrines and normalized names',()=
  const find=s=>j.sights.filter(q=>destinationMatch(q,s));
  assert.equal(sites.length,40);
  assert.equal(find('球場').length,13);
- assert.equal(find('神社').length,11);
+ assert.equal(find('神社').length,138);
  assert.equal(find('寺院').length,13);
  assert.equal(find('遊園地').length,7);
  for(const [key,id] of [['サンシャイン６０',531],['USJ',526],['TDL',524],['TDS',525],['甲子園',508],['西新宿 三角ビル',533],['武道館',517],['球場 東京ドーム',306],['球場 札幌',451]]){
@@ -33,6 +33,21 @@ test('Budokan has a gilded shoulder, pointed tip and solid drum at both detail l
    if(color.getX(i)>color.getY(i)&&color.getY(i)>color.getZ(i)*2)gold++;
   }
   assert.ok(gold>100);
+ }
+});
+test('Budokan has eight raised hips and a concave, landable copper roof',()=>{
+ for(const low of [true,false]){
+  const m=monuments(projectJapan,j.height);m.init();
+  const tick=m.attach(new Scene(),low),q=m.sights.find(s=>s.id===517);
+  tick(q.preview);
+  const floor=(r,a)=>m.floor(q.x+r*Math.sin(a),q.z+r*Math.cos(a),false)-q.base;
+  for(let i=0;i<8;i++){
+   const hip=i*Math.PI/4,face=hip+Math.PI/8;
+   const [top,mid,lower,lip]=[10,30,50,62].map(r=>floor(r,face));
+   assert.ok(top<35&&top>33&&mid>lower&&lower>lip&&lip>15);
+   assert.ok(top-mid>mid-lower+1);
+   assert.ok(floor(68,hip)>lip+2);
+  }
  }
 });
 test('Fields stay open, while domes and skyscrapers have solid roofs',()=>{

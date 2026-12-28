@@ -7,10 +7,10 @@ import {Scene} from '../dist/vendor/three.module.min.js';
 const w=makeJapan(),tour=w.sights.filter(q=>q.regional);
 const at=id=>tour.find(q=>q.id===id);
 test('All prefectures have searchable sightseeing destinations and clear previews',()=>{
- assert.equal(tour.length,65);
+ assert.equal(tour.length,192);
  assert.equal(new Set(tour.map(q=>q.pref)).size,47);
- assert.equal(new Set(tour.map(q=>q.id)).size,65);
- for(const [id,word] of [[413,'皇居'],[413,'伏見櫓'],[452,'増上寺'],[453,'レインボー'],[454,'お台場'],[455,'雷門'],[457,'千本鳥居']])
+ assert.equal(new Set(tour.map(q=>q.id)).size,192);
+ for(const [id,word] of [[413,'皇居'],[413,'伏見櫓'],[452,'増上寺'],[453,'レインボー'],[454,'お台場'],[455,'雷門'],[457,'千本鳥居'],[466,'靖國神社'],[466,'靖国神社'],[466,'やすくに']])
   assert.ok(destinationMatch(at(id),word),word);
  for(const q of tour){
   const p=q.preview;
@@ -18,6 +18,60 @@ test('All prefectures have searchable sightseeing destinations and clear preview
   assert.ok(w.place(q.x,q.z).includes(q.name),q.name);
   assert.ok(Math.abs(Math.sin(p.yaw)*(p.z-q.z)+Math.cos(p.yaw)*(p.x-q.x))<.001,q.name);
  }
+});
+test('Yasukuni has solid hall, wooden torii, gate and bronze torii along the approach',()=>{
+ for(const low of [true,false]){
+  const m=monuments(projectJapan,w.height);m.init();
+  const tick=m.attach(new Scene(),low),q=m.sights.find(s=>s.id===466);
+  tick(q.preview);
+  const h=r=>m.floor(q.x+r*Math.sin(1.854),q.z+r*Math.cos(1.854),false)-q.base;
+  assert.ok(h(0)>19&&h(-49)>14);
+  assert.ok(h(36)>10&&h(109)>14&&h(136)>15);
+  assert.ok(h(74)<.5);
+ }
+});
+test('Kudanshita approach has an open centreline, a solid marker, statue and lintel',()=>{
+ const q=at(466),c=Math.cos(1.854),s=Math.sin(1.854);
+ const pos=(v,u=0)=>[q.x+v*s+u*c,q.z+v*c-u*s];
+ for(const word of ['大鳥居','第一鳥居','大村益次郎','社号標'])assert.ok(destinationMatch(q,word));
+ for(const low of [false,true]){
+  const m=monuments(projectJapan,w.height);m.init();m.attach(new Scene(),low)(q.preview);
+  const top=(v,u)=>m.floor(...pos(v,u),false)-q.base;
+  assert.ok(top(414)>27&&top(414)<28);
+  assert.ok(top(414,16.9)>27&&top(414,17.1)<1);
+  assert.ok(top(290)>12&&top(290)<12.5);
+  assert.ok(top(460,11.8)>8);
+  assert.ok(top(290,8)<1);
+  assert.ok(m.reserve(...pos(410,18)));
+  assert.ok(!m.reserve(...pos(410,62)));
+ }
+ for(const v of [414,136,109,36]){
+  const p=pos(v);
+  assert.ok(w.footing(...p,q.base+2)<q.base+.4);
+  assert.equal(w.blocks(...p,q.base+2,false),false);
+  assert.equal(w.blocks(...p,w.bridgeCeiling(...p)+.2,false),true);
+ }
+ assert.ok(w.blocks(...pos(414,10.88),q.base+4,false));
+ assert.ok(w.blocks(...pos(290),q.base+4,false));
+ assert.ok(w.blocks(...pos(460,11.8),q.base+4,false));
+ assert.equal(w.bridgeCeiling(...pos(414)),q.base+18.4);
+ for(const view of q.views){
+  const {x,y,z}=view.eye;
+  assert.ok(w.above(x,z)<y);
+  assert.ok(w.place(x,z).includes(q.name));
+ }
+});
+test('Kaminarimon faces the south plaza and has a walkable central passage below the lantern',()=>{
+ const q=at(455),{x,z,eye}=q.gateView;
+ assert.ok(destinationMatch(q,'仲見世')&&destinationMatch(q,'かみなりもん'));
+ assert.ok(eye.z>z&&eye.x===x&&q.approach(0,eye.z-q.z)<=0);
+ assert.ok(w.place(x,z).includes('浅草寺'));
+ assert.ok(w.above(x,z)>q.base+11);
+ assert.ok(w.blocks(x+3.06,z+1.72,q.base+1,true));
+ for(let i=-5;i<=5;i++)assert.equal(w.blocks(x,z+i,q.base+.1,true),false);
+ assert.ok(w.blocks(x,z+1.26,q.base+2.6,false));
+ assert.ok(w.footing(x,z-12)<q.base+.4);
+ assert.ok(w.above(x+8,z-20)>q.base+4);
 });
 test('Rainbow Bridge has an open channel, overhead clearance, solid pylons and a landable deck',()=>{
  const {x,z,base}=at(453);

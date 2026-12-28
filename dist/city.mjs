@@ -220,9 +220,9 @@ export function urbanJapan(project,height,lighthouse,places){
    tiles.delete(k);revision++;
   }
  }
- function attach(parent,mat,low,tintLandmark){
+ function attach(parent,mat,low,tintLandmark,budget){
   scene=parent;material=mat;soft=low;
-  const visit=places?.attach(scene,soft,tintLandmark);
+  const visit=places?.attach(scene,soft,tintLandmark,budget);
   let beacon;
   return p=>{
    const now=performance.now();
@@ -240,17 +240,23 @@ export function urbanJapan(project,height,lighthouse,places){
     }
    }
    for(const {mesh} of tiles.values())if(mesh)mesh.material.opacity=Math.min(1,(now-mesh.userData.born)/850);
+   let closest,nextDistance=Infinity;
+   const buildZone=zone=>{
+    const list=zone.blocks;
+    zone.mesh=list.length?skyline(list,material,soft):null;
+    if(zone.mesh)scene.add(zone.mesh);
+   };
    for(const zone of zones.values()){
     const d=Math.hypot(p.x-zone.x,p.z-zone.z,p.y);
-    const far=soft?4200:16500;
+    const far=soft?4200:budget?7150:16500;
     if(d<far&&zone.mesh===undefined){
-     const list=zone.blocks;
-     zone.mesh=list.length?skyline(list,material,soft):null;
-     if(zone.mesh)scene.add(zone.mesh);
+     if(!budget)buildZone(zone);
+     else if(d<nextDistance){closest=zone;nextDistance=d}
     }else if(d>far+2000&&zone.mesh){
      scene.remove(zone.mesh);zone.mesh.geometry.dispose();zone.mesh=undefined;
     }
    }
+   if(closest&&(!budget.used||nextDistance<1500)){buildZone(closest);budget.used=true}
   };
  }
  function nearby(p,draw){

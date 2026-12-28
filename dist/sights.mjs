@@ -1,7 +1,8 @@
 import * as T from './vendor/three.module.min.js';
 import {bake,box,cyl,shape} from './village.mjs';
 import {tokyoSites,drawTokyo,crossingCrowd} from './tokyo.mjs';
-import {landmarks,drawLandmark,bridgeCeiling,bridgeReserve} from './landmarks.mjs';
+import {landmarks,drawLandmark,bridgeCeiling,bridgeReserve,approachEdge,approachViews,approachCeiling,thunderZ} from './landmarks.mjs';
+import {shrines} from './shrines.mjs';
 import {venues,drawVenue} from './venues.mjs';
 import {forts,spires} from './castle-data.mjs';
 
@@ -54,13 +55,29 @@ export function monuments(project,height){
   add(sights,id,name,'東京都',lat,lon,id===307?'駅前広場':'東京の名所',aliases+(id===306?' 野球 球場 スタジアム 大型会場 東京ドームシティ 巨人':''),{h,range,view,metro:true});
  for(const [id,name,pref,lat,lon,aliases,h,range,view] of landmarks){
   const kind=aliases.includes('神社')?'神社':aliases.includes('寺院')?'寺院':'名所';
-  add(sights,id,name,pref,lat,lon,kind,aliases,{h,range,view,regional:true});
+  const sacred=kind==='神社'||kind==='寺院';
+  const more=id===461?' 皇大神宮 ないくう いせじんぐう 伊勢神宮内宮 二十二社':
+   id===457||id===465?' 二十二社':'';
+  add(sights,id,name,pref,lat,lon,kind,aliases+more+(sacred?' パワースポット':''),{
+   h,range,view,regional:true,sacred,shrineStyle:id===461?'ise':null});
+ }
+ for(const [id,name,pref,lat,lon,shrineStyle,aliases] of shrines){
+  const h=shrineStyle==='nachi'?32:shrineStyle==='stage'?28:shrineStyle==='ise'?22:25;
+  const view=shrineStyle==='steps'?[22,100,36]:[39,103,42];
+  add(sights,id,name,pref,lat,lon,'神社',aliases+' 神社 パワースポット',{
+   h,range:76,view,regional:true,sacred:true,shrineStyle});
  }
  for(const [id,name,pref,lat,lon,aliases,h,range,view] of venues){
   const kind=id<=511?'球場':id<=516?'スタジアム':id<=523?'大型会場':id<=530?'遊園地':'高層ビル';
   add(sights,id,name,pref,lat,lon,kind,aliases,{h,range,view,venue:true});
  }
- const rainbow=sights.find(q=>q.id===453);
+ const rainbow=sights.find(q=>q.id===453),yasukuni=sights.find(q=>q.id===466);
+ // The outer approach is long and narrow. Do not clear a 490 m circle
+ // through Kitanomaru Park or the surrounding streets.
+ yasukuni.approach=approachEdge;
+ const asakusa=sights.find(q=>q.id===455);
+ asakusa.approach=(x,z)=>Math.max(124-z,z-thunderZ-64,
+  Math.abs(x)-(z>thunderZ+12&&z<thunderZ+44?42:16));
  let low=false;
  const all=castles.concat(sights);
  function relief(x,z,u,v,h){
@@ -68,7 +85,10 @@ export function monuments(project,height){
   if(candidates)for(const q of candidates)if(Math.abs(x-q.x)<580&&Math.abs(z-q.z)<580)
   {
    const d=Math.hypot(x-q.x,z-q.z);
-   if(q.id===450&&Number.isFinite(q.base)){
+   if(q.approach&&Number.isFinite(q.base)){
+    const blend=Math.max(smooth((209-d)/59),smooth((16-q.approach(x-q.x,z-q.z))/20));
+    h+=(q.base-h)*blend;
+   }else if(q.id===450&&Number.isFinite(q.base)){
     const shore=Math.hypot(x-q.x-160,z-q.z-145);
     h+=(q.base-h)*smooth((127-shore)/53);
    }else if((q.regional||q.venue||q.id===310)&&Number.isFinite(q.base)&&q.id!==453){
@@ -85,6 +105,7 @@ export function monuments(project,height){
   const list=bins.get(key(x,z));
   return list?.some(q=>{
    const dx=x-q.x,dz=z-q.z;
+   if(q.approach)return dx*dx+dz*dz<(183+r)**2||q.approach(dx,dz)<r;
    if(q.id===453)return bridgeReserve(dx,dz,r);
    if(q.id===227){
     const u=dx*.9737-dz*.228,v=dx*.228+dz*.9737;
@@ -107,6 +128,14 @@ export function monuments(project,height){
    const x=q.x+d*.55,z=q.z+d*.835;
    q.preview={x,z,y:Math.max(height(x,z)+37,q.base+(q.h?h*.66+12:q.range>90?170:h*.57+18)),yaw:Math.atan2(.55,-.835)};
    if(q.id===409){q.view=[30,149,48];q.aim=5}
+   if(q===yasukuni)q.views=approachViews(q);
+   if(q===asakusa){
+    const {x,base}=q,z=q.z+thunderZ;
+    q.gateView={name:q.name+' 雷門',x,z,base,aim:5.4,eye:{x,y:base+3.62,z:z+16.2},
+     preview:{x,y:base+76,z:z+53,yaw:Math.PI}};
+   }
+   if(q.id===517)q.aim=14;
+   if(q.shrineStyle==='ise'){q.view=[32,110,39];q.aim=2}
    if(q.id===59)q.view=[-100,45,79];
    if(q.id===29)q.view=[87,57,59];
    if(q.id===92||q.id===44)q.view=[98,-56,72];
@@ -121,7 +150,8 @@ export function monuments(project,height){
   if(list)for(const q of list){
    const dx=x-q.x,dz=z-q.z,d=Math.hypot(dx,dz);
    if(flight){
-    const reach=q.id===453?Math.max(0,Math.abs(dx*.33349-dz*.94275)-Math.max(0,d-600)*.54,d-1210):d-q.range;
+    const reach=q.approach?Math.min(d-183,q.approach(dx,dz)):
+     q.id===453?Math.max(0,Math.abs(dx*.33349-dz*.94275)-Math.max(0,d-600)*.54,d-1210):d-q.range;
     top=Math.max(top,q.base+(q.h||55)-.38*Math.max(0,reach-24));
    }
    else if(d<q.range+radius){
@@ -131,7 +161,7 @@ export function monuments(project,height){
   }
   return top;
  }
- function attach(scene,soft,tintLandmark){
+ function attach(scene,soft,tintLandmark,budget){
   low=soft;
   function release(q){
    if(q.id===301)delete scene.userData.skyTree;
@@ -139,34 +169,57 @@ export function monuments(project,height){
    q.people?.dispose();q.people=null;
    q.root.removeFromParent();q.root.children[0].geometry.dispose();q.root=q.sample=null;
   }
+  function show(q,compact){
+   if(q.root&&compact!==q.compact)release(q);
+   if(!q.root)make(q,compact);
+   if(q.root.parent!==scene){tintLandmark?.(q.root);scene.add(q.root)}
+   if(q.id===301)scene.userData.skyTree=q.root.position;
+   if(q.id===302)scene.userData.redTower=q.root.position;
+   q.root.visible=true;
+  }
   return p=>{
+   let next=null,score=Infinity,detail;
    for(const q of all){
     // Keep skyline silhouettes at long range. Small sites need only
     // a few kilometres, with a margin to avoid rebuilding on each turn.
-    const limit=(q.regional||q.venue)&&q.h<90
+    const limit=q.approach?(soft?1766:3266):q.shrineStyle?(soft?1000:2100):(q.regional||q.venue)&&q.h<90
      ?(soft?1400:5400)+q.range*2
      :soft?2800:q.id===301||q.id===302?19700:12500;
+    const reach=budget&&q.id!==301&&q.id!==302?Math.min(limit,q.h>=150?7900:q.h>=90?5200:3100+q.range):limit;
     const d=Math.hypot(q.x-p.x,q.z-p.z,q.base-p.y);
-    if(d<limit+(q.root?.parent===scene?240:0)){
+    if(d<reach+(q.root?.parent===scene?240:0)){
      // Keep the same skyline at a distance but omit fine mullions and vents.
      // Separate thresholds prevent rebuilds while hovering near the boundary.
-     const compact=low||((q.id===227||q.id===310)&&d>(q.root&&!q.compact?1840:1560));
-     if(q.root&&compact!==q.compact)release(q);
-     if(!q.root)make(q,compact);
-     if(q.root.parent!==scene){tintLandmark?.(q.root);scene.add(q.root)}
+     const detailed=q.root&&!q.compact;
+     const compact=low||(budget?!detailed&&(budget.fast||d>Math.max(q.range+180,760)):
+      q.shrineStyle?d>(detailed?980:840):
+      (q.id===227||q.id===310||q.id===466||q.id===455||q.id===517)&&d>(detailed?1840:1560));
+     if(!q.root||compact!==q.compact||q.root.parent!==scene){
+      // Re-evaluate priority each frame instead of queuing stale meshes
+      // during fast travel. Keep the old LOD visible until replacement.
+      if(budget&&d>q.range+120){
+       if(d<score){next=q;score=d;detail=compact}
+       continue;
+      }
+      show(q,compact);
+      if(budget)budget.used=true;
+     }
      if(!soft&&q.id===307){
       const near=Math.hypot(q.x-p.x,q.z-p.z,q.base-p.y)<385;
       if(near&&!q.people)q.people=crossingCrowd(q.root);
       q.people?.tick(p.time??0,near);
      }
-     if(q.id===301)scene.userData.skyTree=q.root.position;
-     if(q.id===302)scene.userData.redTower=q.root.position;
-     q.root.visible=true;
-    }else if(q.root?.parent===scene)release(q);
+    }else if(q.root)release(q);
    }
+   if(next&&!budget.used){show(next,detail);budget.used=true}
   };
  }
- return {castles,sights,relief,reserve,init,attach,floor,ceiling:(x,z)=>bridgeCeiling(rainbow,x,z)};
+ return {castles,sights,relief,reserve,init,attach,floor,
+  ceiling(x,z){
+   const dx=Math.abs(x-asakusa.x),dz=z-asakusa.z-thunderZ;
+   if(dx<2.14&&Math.abs(dz)<5.04)return Math.abs(dz-1.26)<2.23?asakusa.base+2:asakusa.base+6.47;
+   return Math.max(bridgeCeiling(rainbow,x,z),approachCeiling(yasukuni,x,z));
+  }};
 }
 
 // Index the actual top triangles in local metres, so a roof can be landed

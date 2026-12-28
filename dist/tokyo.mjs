@@ -22,6 +22,33 @@ const vec=(...a)=>new T.Vector3(...a),up=vec(0,1,0);
 const polar=(a,r,y)=>vec(Math.sin(a)*r,y,Math.cos(a)*r);
 const cylGeo=new Map();
 export {barrel,line,turn,face,vec,bands};
+
+// Share the small, shaded crowns between the two parks near Kudan.
+// Colour is baked into the vertices so the light and full renderers agree.
+const foliage=new Map();
+export function parkTree(g,x,z,h,seed){
+ const low=g.userData.low;
+ barrel(g,0x473728,x,z,0,.49,h,.31,6);
+ for(let j=0;j<(low?1:4);j++){
+  const k=(seed*5+j)%6,key=(low?6:0)+k;
+  if(!foliage.has(key)){
+   const geo=new T.SphereGeometry(1,low?6:7,low?4:5),p=geo.attributes.position;
+   const top=new T.Color([0x486832,0x748f42,0x596f35,0x497248,0x375c3f,0x78873c][k]);
+   const paint=[];
+   for(let i=0;i<p.count;i++){
+    const a=p.getX(i),b=p.getY(i),c=p.getZ(i);
+    const n=Math.sin(a*14+c*12+b*9+k),r=1+.13*n;
+    p.setXYZ(i,a*r,b*r,c*r);
+    const tint=top.clone().multiplyScalar(.65+.43*b+.17*n);
+    paint.push(tint.r,tint.g,tint.b);
+   }
+   geo.setAttribute('color',new T.Float32BufferAttribute(paint,3));
+   foliage.set(key,geo);
+  }
+  const angle=seed*1.68+2.095*j,d=j?3.5:0,w=(low?5.7:j?4.15:4.95)+.54*Math.sin(angle);
+  shape(g,foliage.get(key),0xffffff,x+d*Math.sin(angle),h+(j?-.91:1.37),z+d*Math.cos(angle),w,w*.9,w,0,angle);
+ }
+}
 function barrel(g,c,x,z,y,b,h,t=b,n=32){
  const ratio=t/b,key=n+'|'+ratio;
  if(!cylGeo.has(key))cylGeo.set(key,new T.CylinderGeometry(ratio,1,1,n));

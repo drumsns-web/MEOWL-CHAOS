@@ -2,7 +2,7 @@ import {createMiaowl,pose} from './miaowl-rig.mjs';
 import {logical,keyName,setupKeys,showControls,mouseAction,inputName,mousePilot,flipCamera,pirateRaids,japanObjects} from './bindings.mjs';
 import {meadowCat} from './meadow-cat.mjs';
 import {selectJapan} from './valley.mjs';
-import {makeJapan} from './japan.mjs';
+import {makeJapan,mobileJapan} from './japan.mjs';
 import {Roam,safeView} from './roam.mjs';
 import {MAX_ALT,HALF_X,HALF_Z} from './valley.mjs';
 import {shipHit} from './homestead.mjs';
@@ -27,7 +27,9 @@ try{
  renderer=new THREE.WebGLRenderer({canvas,context,antialias:true});
 }catch(e){renderer=new SoftwareRenderer()}
 const software=renderer.isSoftware===true;document.body.classList.toggle('software',software);$('renderMode').textContent=software?'軽量3D':'高画質3D';
-renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,matchMedia('(pointer:coarse)').matches?1.25:1.5));renderer.shadowMap.enabled=!software;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;$('scene').append(renderer.domElement);
+const mobileGraphics=mobileJapan();
+const mobileLimit=()=>Math.min(1.25,Math.sqrt(1120000/(innerWidth*innerHeight)));
+renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,mobileGraphics?mobileLimit():1.5));renderer.shadowMap.enabled=!software;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;$('scene').append(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xfff9e8,0x93c5e1,1.8));const sunlight=new THREE.DirectionalLight(0xfff4dd,2.4);sunlight.position.set(-10,24,13);sunlight.castShadow=true;sunlight.shadow.mapSize.set(innerWidth<760?1024:1536,innerWidth<760?1024:1536);Object.assign(sunlight.shadow.camera,{left:-23,right:23,top:24,bottom:-24,near:1,far:70});sunlight.shadow.normalBias=.035;sunlight.shadow.bias=-.00025;scene.add(sunlight,sunlight.target);
 const gradient=new THREE.DataTexture(new Uint8Array([75,158,225,255]),4,1,THREE.RedFormat);gradient.needsUpdate=true;gradient.minFilter=gradient.magFilter=THREE.NearestFilter;gradient.generateMipmaps=false;
 const mat=(c)=>new THREE.MeshToonMaterial({color:c,gradientMap:gradient});
@@ -499,9 +501,10 @@ let slowFrames=0,fastFrames=0;
 function flightResolution(dt){
  if(software)return;
  const ratio=renderer.getPixelRatio();
- const limit=Math.min(devicePixelRatio,coarseFlight.matches?1.25:1.5,
+ const japanTouch=mobileGraphics&&document.body.classList.contains('japan');
+ const limit=Math.min(devicePixelRatio,japanTouch?mobileLimit():coarseFlight.matches?1.25:1.5,
                       Math.sqrt(2180000/(innerWidth*innerHeight)));
- const min=Math.min(.8,limit);
+ const min=Math.min(japanTouch?.66:.8,limit);
  slowFrames=dt>.04?slowFrames+1:Math.max(0,slowFrames-1);
  fastFrames=dt<.02?fastFrames+1:0;
  let desired=Math.min(ratio,limit);

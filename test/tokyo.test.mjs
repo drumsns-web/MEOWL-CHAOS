@@ -10,7 +10,7 @@ const get=id=>spots.find(q=>q.id===id);
 
 test('Tokyo tour: distinct destinations, search, sight lines and local labels',()=>{
  assert.equal(spots.length,11);
- assert.equal(new Set(world.sights.map(s=>s.name)).size,131);
+ assert.equal(new Set(world.sights.map(s=>s.name)).size,258);
  for(const [id,word] of [[227,'都庁'],[310,'国会議事堂'],[310,'永田町'],[310,'参議院'],[301,'スカイツリー'],[302,'東京タワー'],[303,'六本木ヒルズ'],[307,'ハチ公'],[308,'渋谷１０９'],[309,'SHIBUYA SKY']]){
   assert.ok(destinationMatch(get(id),word),word);
  }

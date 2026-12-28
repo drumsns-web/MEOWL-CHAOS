@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {box,shape} from './village.mjs';
-import {barrel,turn,vec,line,face} from './tokyo.mjs';
+import {barrel,turn,vec,line,face,parkTree} from './tokyo.mjs';
 
 // Centres from public location listings. The silhouettes and park layouts
 // are simplified original game scenery, built only when the area is near.
@@ -21,7 +21,7 @@ export const venues=[
  [514,"埼玉スタジアム2002","埼玉県",35.9031083,139.7176028,"スタジアム サッカー 競技場 埼スタ 浦和 さいたま",62,194,[151,284,228]],
  [515,"豊田スタジアム","愛知県",35.0845222,137.1709472,"スタジアム サッカー 競技場 豊田 トヨタ",95,194,[151,284,228]],
  [516,"パナソニック スタジアム 吹田","大阪府",34.8027111,135.5381,"スタジアム サッカー 競技場 市立吹田サッカースタジアム パナスタ ガンバ",49,194,[151,284,228]],
- [517,"日本武道館","東京都",35.693111,139.749361,"大型会場 ライブ コンサート イベント会場 武道館 北の丸公園 九段 玉ねぎ たまねぎ タマネギ 擬宝珠",44.54,85,[69,134,56]],
+ [517,"日本武道館","東京都",35.693111,139.749361,"大型会場 ライブ コンサート イベント会場 武道館 北の丸公園 九段 玉ねぎ たまねぎ タマネギ 擬宝珠",44.54,85,[65,157,43]],
  [518,"東京ビッグサイト","東京都",35.6301583,139.7937417,"大型会場 ライブ コンサート イベント会場 東京国際展示場 有明 コミケ",64,225,[-57,-246,114]],
  [519,"幕張メッセ","千葉県",35.64833,140.03472,"大型会場 ライブ コンサート イベント会場 幕張メッセ 国際展示場 海浜幕張",39,324,[162,365,230]],
  [520,"さいたまスーパーアリーナ","埼玉県",35.894889,139.630722,"大型会場 ライブ コンサート イベント会場 さいたま新都心 たまアリ",68,159,[124,233,118]],
@@ -181,27 +181,165 @@ function stadium(g,n){
  }
 }
 
-// A turned, gilded finial on a louvred octagonal drum. Keep the tip and
-// the broad shoulder in both renderers, reducing only the seam count.
+// Each of the eight copper roof faces sags between the raised hips.
+// These indexed surfaces also supply the actual walkable triangles.
+function budokanRoof(g,low){
+ const segments=low?5:11,panels=low?7:32;
+ const span=Math.PI/4,apothem=Math.cos(span/2),half=Math.sin(span/2);
+ const v=[],colors=[],index=[];
+ function surface(rows,cols,point,paint){
+  const start=v.length/3;
+  for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++){
+   const p=point(i/rows,j/cols),c=paint(i,j);
+   v.push(p.x,p.y,p.z);colors.push(c.r,c.g,c.b);
+   if(i<rows&&j<cols){
+    const a=start+i*(cols+1)+j,b=a+cols+1;
+    index.push(a,b,a+1,a+1,b,b+1);
+   }
+  }
+ }
+ const copper=new T.Color(0x8ed2c4),bead=new T.Color(0xb8e6d7);
+ const gold=new T.Color(0xd6983f),rim=new T.Color(0xffcf71),shadow=new T.Color(0x504435);
+ for(let k=0;k<8;k++){
+  const a=(k+.5)*span,s=Math.sin(a),c=Math.cos(a);
+  function sheet(t,u){
+   const r=5.15+63.35*t,x=r*half*(2*u-1),z=r*apothem;
+   const y=15.7+21.2*(1-t)**1.63+2.15*t*t*(2*u-1)**2;
+   return vec(x*c+z*s,y,z*c-x*s);
+  }
+  // The standing seams follow the fall of the roof. Subtle variation
+  // across the sheets prevents the sunlit side looking perfectly flat.
+  surface(segments,panels*2,(t,u)=>{
+   const p=sheet(t,u);
+   if(Math.round(u*panels*2)%2===0)p.y+=(low?.035:.085)*t*(1-t**12);
+   return p;
+  },(i,j)=>copper.clone().multiplyScalar((j%2?.89:1.04)+.027*Math.sin(j*3.7+k)+.02*Math.cos(i*2)));
+  // Return the copper lip over the ochre fascia, then close the soffit.
+  const edge=[[-.2,.06],[.06,-.23],[.06,-.43],[-.16,-2.28],[-.19,-2.48],[-9.4,-2.78]];
+  const tones=[bead,copper,rim,gold,shadow,shadow];
+  surface(edge.length-1,panels,(t,u)=>{
+   const [d,h]=edge[Math.round(t*(edge.length-1))];
+   const p=sheet(1,u);p.x*=1+d/68.5;p.z*=1+d/68.5;p.y+=h;
+   return p;
+  },i=>tones[i]);
+  // A folded cap follows the curved hip all the way to the upturned tip.
+  const sin=Math.sin(k*span),cos=Math.cos(k*span);
+  surface(segments,4,(t,u)=>{
+   const p=sheet(t,0),width=(2*u-1)*(.25+.65*t);
+   p.x+=cos*width;p.z-=sin*width;
+   p.y+=[-.17,.37,.58,.37,-.17][u*4]+t**9*.32;
+   return p;
+  },(_,j)=>j===2?bead:copper);
+ }
+ const geo=new T.BufferGeometry();
+ geo.setAttribute('position',new T.Float32BufferAttribute(v,3));
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ geo.setIndex(index);geo.computeVertexNormals();
+ shape(g,geo,white,0,0,0,1,1,1);
+}
+
+function budokanHall(g,low){
+ const stonework=0xbeb6a2,slab=0xddd2b8,shade=0x433e36,rail=0x817b68;
+ const grille=new T.PlaneGeometry();
+ // Set the glazed entrance behind the gallery, with a continuous clerestory
+ // and an open flight of steps on the main axis.
+ for(const [y,r,h,c] of [[-.6,77,.75,0xb1aca1],[.14,54,4.1,shade],[3.96,61,.82,stonework],
+  [4.78,55.3,6.02,stonework],[10.5,56,.63,slab],[11.13,60.3,3.1,0x333938]]){
+  round(g,c,0,0,y,r,r,h,1,8);
+ }
+ for(let k=0;k<8;k++){
+  const a=(k+.5)*tau/8,s=Math.sin(a),c=Math.cos(a);
+  const at=(x,y,z)=>vec(c*x+s*z,y,c*z-s*x);
+  const panel=(color,x,y,z,w,h,d)=>d<=.19
+   ?shape(g,grille,color,c*x+s*(z+d/2),y,c*(z+d/2)-s*x,w,h,1,0,a)
+   :box(g,color,c*x+s*z,y,c*z-s*x,w,h,d,0,a);
+  const brace=(color,x,y,z,Y,Z,w,d)=>line(g,color,at(x,y,z),at(x,Y,Z),w,d);
+  panel(0x243039,0,2.1,49.94,40.8,3.65,.15);
+  panel(0x3a4546,0,7.49,51.17,41.7,4.17,.24);
+  panel(0x62797d,0,6.7,51.32,41,1.97,.13);
+  panel(0x73868c,0,8.15,51.32,41,.66,.13);
+  panel(shade,0,9.82,52.63,42.4,.54,3.21);
+  panel(slab,0,10.19,52.67,42.7,.35,3.46);
+  panel(rail,0,5.13,55.98,46.3,.17,.18);
+  for(const x of [-20,-6.7,6.7,20]){
+   panel(stonework,x,2.05,53.4,1.12,3.98,1.26);
+   panel(slab,x,7.54,51.61,1.12,5.67,1.23);
+   brace(stonework,x,7.26,51.5,10.47,55.77,1.05,1.18);
+   brace(slab,x,10.38,54.69,13.89,62.46,1.25,1.55);
+  }
+  if(!low){
+   for(let i=-9;i<=9;i++){
+    panel(0x262d2d,i*2.22,7.4,51.42,.15,3.83,.18);
+    panel(0x79766d,i*2.22,2.09,50.04,.13,3.78,.17);
+    panel(rail,i*2.5,4.92,55.96,.1,.46,.1);
+   }
+   for(let i=-30;i<=30;i++)panel(0x928973,i*.75,12.32,55.78,.26,2.39,.15);
+   for(const h of [5.76,7.64,8.58])panel(0x303734,0,h,51.45,41.1,.14,.18);
+   panel(0x59574a,0,3.96,56.36,46.72,.27,.25);
+  }
+  if(k%2===0){
+   const n=low?8:24;
+   for(let i=0;i<n;i++)panel(stonework,0,4.78-(i+.5)*4.6/n,56.1+(i+.5)*12/n,14,4.6/n+.03,12/n+.05);
+   for(const sign of signs){
+    const x=sign*7.32;
+    brace(slab,x,5.07,56.04,.44,68.19,.57,.65);
+    brace(rail,x,5.69,56.04,1.06,68.19,.085,.085);
+    if(!low)for(let i=0;i<=5;i++)panel(rail,x,5.36-.92*i,56.1+2.4*i,.09,.73,.09);
+    panel(0x485d39,sign*15,1.02,63,9.48,1.93,2.96);
+   }
+  }
+  if(k===0||k===4){
+   panel(0x4b3321,0,9.54,54.52,9.18,1.98,.29);
+   panel(0xb12c1d,0,9.54,54.7,8.94,1.77,.14);
+   if(!low)budokanSign(g,at);
+  }
+ }
+}
+
+function budokanSign(g,at){
+ // Five small raised brass letters on the red plaque, without a font atlas.
+ const letters=[
+  '11 91 99 19 11|15 95',
+  '03 93|53 08|53 98|50 59|37 77',
+  '21 51|03 93|26 28|45 48|45 65|09 68|60 72 74 86 99 98|81 92',
+  '00 12|03 24 26 17 08|17 49 99|41 52|81 72|32 92|63 54|44 84 88 48 44|45 85|47 87',
+  '02 20 42|22 23|13 43 46 16|14 44|13 19 47|36 49|70 71|53 51 91 93|63 83 85 65|63 69 99 97 67'
+ ];
+ for(let i=0;i<letters.length;i++)for(const stroke of letters[i].split('|')){
+  let prev;
+  for(const coord of stroke.split(' ')){
+   const p=at((i-2)*1.69+(Number(coord[0])-4.5)*.139,10.19-Number(coord[1])*.145,54.81);
+   if(prev)line(g,0xffc465,prev,p,.096);
+   prev=p;
+  }
+ }
+}
+
+// Leave wide gaps in the trees for the four approaches to the hall.
+function budokanPark(g,low){
+ for(let i=0;i<4;i++){
+  const side=tau*(i+.25)/4;
+  for(let j=0;j<(low?7:11);j++){
+   const n=i*11+j,angle=side+.275+(j*7%11)*.102;
+   const r=72.6+3.18*Math.sin(n*18.6),x=r*Math.sin(angle),z=r*Math.cos(angle);
+   const h=7.3+2.9*Math.cos(n*5.1)+.7*Math.sin(n*13);
+   round(g,0x30442b,x,z,.12,7.42,7.14,.18+.014*j,.93,8);
+   parkTree(g,x,z,h,n);
+  }
+ }
+}
+
 function budokan(g){
  const low=g.userData.low;
- for(const [y,r,h,t,c] of [[0,63,5,1,stone],[5,62,11,1,white],[15,68,7,.86,0x547767],
-  [21,58,4,1,glass],[24.8,65,.6,1,0x284944],[25.4,65,11.3,.086,0x568274],
-  [36.6,5.36,2.97,1.075,0x1c2b2a],[39.52,6.08,.45,1.006,0x80a690]]){
-  round(g,c,0,0,y,r,r,h,t,8);
- }
+ budokanHall(g,low);
+ budokanRoof(g,low);
+ budokanPark(g,low);
+ // Gilded finial and the louvred lantern where the eight hips meet.
+ round(g,0x243530,0,0,36.44,5.36,5.36,3.08,1.075,8);
+ round(g,0x80a690,0,0,39.52,6.08,6.08,.45,1.006,8);
  for(let i=0;i<8;i++){
-  const a=i*tau/8,corner=(angle,r,y)=>vec(r*Math.sin(angle),y,r*Math.cos(angle));
-  const u=corner(a,1,0),v=corner(a+tau/8,1,0);
-  for(let j=0,n=low?2:6;j<n;j++){
-   const p=u.clone().lerp(v,j/n);
-   line(g,j?0x7a9988:0x9ab3a1,p.clone().multiplyScalar(5.55).setY(36.7),p.multiplyScalar(65).setY(25.5),j?.22:.62);
-  }
-  line(g,0x688a7b,corner(a,5.39,36.6),corner(a,5.84,39.57),.21);
-  const mid=a+tau/16;
-  box(g,glass,Math.sin(mid)*57.32,10.2,Math.cos(mid)*57.32,46.8,7,.32,0,mid);
-  for(let k=-4;k<=4;k++)box(g,white,Math.sin(mid)*57.6+Math.cos(mid)*k*5.6,10,
-   Math.cos(mid)*57.6-Math.sin(mid)*k*5.6,1.06,10,.96,0,mid);
+  const a=i*tau/8,s=Math.sin(a),c=Math.cos(a);
+  line(g,0x688a7b,vec(s*5.39,36.6,c*5.39),vec(s*5.84,39.57,c*5.84),.21);
  }
  for(let i=0,n=low?4:12;i<n;i++){
   const t=(i+.5)/n,r=5.46+.41*t;

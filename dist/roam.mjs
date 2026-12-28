@@ -23,6 +23,7 @@ import {showControls,keyName,inputName,japanObjects,setJapanObjects} from './bin
 import {posePitch,MIAOWL_SCALE} from './physics.mjs';
 import * as T from './vendor/three.module.min.js';
 import {destinationMatch} from './japan.mjs';
+import {stampBook,blessing,shrineLights} from './pilgrimage.mjs';
 import {DRY_LAND,japan,VALLEY_X,beyondValley,Soar,homes,hostName,visitRoute,thermals,SHOALS,drift,channel,bank,width,slope,shoal,clamp,mix,place,seasons,closestShoal,WATER_Y,HALF_X,HALF_Z} from './valley.mjs';
 import {buildMeadow} from './meadow.mjs';
 import {skyView,upperSky,skyDepth,moonDirection,sunDirection,solarExposure,bearing} from './orbit.mjs';
@@ -569,13 +570,25 @@ function japanDestinations(game,selected,route,nearby){
   search.value='';
   game.atlas.category=next;
   portChart(game,selected||route||nearby[0],true);
+  if(next==='pilgrimage')$('portList').scrollIntoView({block:'nearest'});
  };
  for(const button of tabs.children){
   button.ariaPressed=String(button.dataset.places===type);
   button.onclick=()=>chooseType(button.dataset.places);
  }
- const all=type==='near'?nearby:japan[type];
- search.placeholder=type==='seats'?'都道府県・都市名':type==='castles'?'城名・城跡・都道府県':type==='sights'?'名所・都道府県':'地名・空港・城・名所';
+ const journal=type==='pilgrimage';
+ const stats=$('pilgrimStats'),filter=$('sealFilter'),book=game.stamps;
+ stats.hidden=!journal;
+ if(journal){
+  const count=book.entries.size,total=japan.pilgrimage.length;
+  set('sealCount','参拝印　'+count+' / '+total);
+  set('sealGuide',!book.saved?'保存できないため、参拝印は今回のプレイ中のみ有効です。':
+   count===total?'全国のパワースポットを巡りました。':'境内か低い上空に約2秒とどまると、参拝印が残ります。');
+  filter.ariaPressed=String(!!game.unvisited);
+  filter.onclick=()=>{game.unvisited=!game.unvisited;portChart(game,selected||route||nearby[0],true)};
+ }
+ const all=type==='near'?nearby:journal?nearby.filter(q=>q.sacred&&(!game.unvisited||!book.entries.has(q.id))):japan[type];
+ search.placeholder=journal?'神社・寺院・都道府県':type==='seats'?'都道府県・都市名':type==='castles'?'城名・城跡・都道府県':type==='sights'?'名所・都道府県':'地名・空港・城・名所';
  search.oninput=()=>portChart(game,selected||route||nearby[0],true);
  search.onkeydown=e=>{
   if(e.isComposing)return;
@@ -638,6 +651,8 @@ function portChart(game,selected,resetList=false){
     keyName('ShiftLeft')+' 長押しで加速、'+keyName('Digit5')+' で上限変更、'+keyName('KeyF')+' で速度固定。'+keyName('Space')+' / '+keyName('KeyC')+' で高度を調整。';
   const help=ship?'自動運転中は '+controls+'前後移動・旋回で解除。':'移動操作で自動飛行を解除できます。';
   const link=$('aerialSwitch'),objects=$('objectSwitch'),photos=game.world.imagery;
+  const approaches=$('approachViews');
+  approaches.hidden=true;
   $('flightLayers').hidden=!japan;
   link.hidden=!photos;
   if(japan){
@@ -648,6 +663,9 @@ function portChart(game,selected,resetList=false){
       }
       objects.textContent=japanObjects?'立体物 ON':'立体物 OFF';
       objects.setAttribute('aria-pressed',String(japanObjects));
+      approaches.hidden=!game.piloting||!japanObjects||!(spot.views||spot.gateView);
+      $('viewKaminari').hidden=!spot.gateView;
+      $('viewTorii').hidden=$('viewOmura').hidden=!spot.views;
       set('courseHelp',help+(!photos?'軽量3Dでは内蔵の地形を表示します。':'')+
         (japanObjects?'建物の高さには推定値を含みます。':'立体物は非表示です。地形には着陸できます。'));
     };
@@ -664,22 +682,31 @@ function portChart(game,selected,resetList=false){
   const trial=$('trySpot');
   trial.hidden=!japan||!game.piloting;
   if(japan){
-    trial.onclick=()=>{
+    const previewSite=site=>{
       if(!game.piloting||!a)return;
-      const {x,z}=spot.preview??spot;
-      const y=spot.preview?.y??Math.max(spot.y,game.world.above(x,z)+130);
-      const next=dock(game.world,home,{x,y,z,yaw:spot.preview?.yaw??a.yaw,lift:0,hold:true},a.craft);
+      const {x,z}=site.preview??site;
+      const y=site.preview?.y??Math.max(site.y,game.world.above(x,z)+130);
+      const next=dock(game.world,home,{x,y,z,yaw:site.preview?.yaw??a.yaw,lift:0,hold:true},a.craft);
       next.machLimit=a.machLimit;
       game.sfx.jet?.stop();game.sfx.cancelPA('flight');
       nest.estate.dock=next;
       Object.assign(p,{x:next.x,y:next.y+.025,z:next.z,heading:Math.PI+next.yaw,groundSpeed:0,guide:null});
       nest.estate.saveShip();
-      game.sightView=spot.aim!=null&&game.inCockpit?spot:null;
+      if(site.eye&&!game.inCockpit)game.shipView(true);
+      game.sightView=site.aim!=null&&game.inCockpit?site:null;
       if(game.sightView)game.follow.reset();
       game.follow.snap=true;game.lastUI=-1;
       $('worldMap').close();
-      game.toast(game.sightView?spot.name+'　移動で操縦席に戻ります':spot.name+'の上空に移動しました',2.1);
+      game.toast(game.sightView?site.name+'　移動で操縦席に戻ります':site.name+'の上空に移動しました',2.1);
     };
+    trial.onclick=()=>previewSite(spot);
+    $('viewKaminari').onclick=()=>{
+      const q=spot.gateView;
+      const back=Math.max(0,7.1/(innerWidth/innerHeight)-5);
+      previewSite({...q,eye:{...q.eye,z:q.eye.z+back}});
+    };
+    $('viewTorii').onclick=()=>previewSite(spot.views[0]);
+    $('viewOmura').onclick=()=>previewSite(spot.views[1]);
   }
   const cancel=$('cancelCourse');
   cancel.hidden=!route;
@@ -701,7 +728,8 @@ function portChart(game,selected,resetList=false){
   }
   if(japan&&!sites.length){
     const empty=document.createElement('p');
-    empty.textContent='見つかりません。検索する文字を減らしてみてください。';
+    empty.textContent=game.atlas.category==='pilgrimage'&&game.unvisited&&!$('jpSearch').value?
+      'すべての参拝印を集めました。':'見つかりません。検索する文字を減らしてみてください。';
     list.append(empty);
   }
   const ranges=[];
@@ -712,6 +740,14 @@ function portChart(game,selected,resetList=false){
       const label=document.createElement('span'),detail=document.createElement('em');
       label.textContent=q.name;
       detail.textContent=[q.pref||'山梨県・静岡県',q.name==='東京'?'新宿区':q.kindLabel||(q.landmark?'シーキャンドル':q.iata),q.name==='礼文空港'?'休止中':''].filter(Boolean).join(' ・ ');
+      if(q.sacred){
+        const stamp=game.stamps.entries.get(q.id);
+        if(game.atlas.category==='pilgrimage')detail.textContent+=' ・ '+blessing(q)[0];
+        if(stamp){
+          b.classList.add('stamped');
+          detail.textContent+=' ・ '+new Date(stamp).toLocaleDateString('ja-JP')+' 参拝';
+        }
+      }
       label.append(detail);b.append(label);b.dataset.jp=q.name;
     }else b.textContent=q.name;
     b.ariaPressed=String(q===spot);
@@ -1077,6 +1113,9 @@ export class Roam{
       this.p.onRoof=(x,z)=>japan.footing(x,z,this.p?.y)>japan.height(x,z)+.4;
       this.p.block=(x,z,y,walking)=>japan.blocks(x,z,y,walking)||this.nest.block(x,z,y,walking);
       $('jpLocation').hidden=false;
+      this.stamps=stampBook(japan.pilgrimage);
+      this.shrineGlow=shrineLights(japan.scenery,soft,matchMedia('(prefers-reduced-motion: reduce)').matches);
+      this.sealTime=0;
     }
     window.addEventListener('pagehide',()=>{if(this.p.boat)this.saveBoat(this.p.boat)});
     this.p.terrain=this.world.groundAt;
@@ -1865,7 +1904,8 @@ export class Roam{
       }
       if(this.sightView){
         const q=this.sightView;
-        camera.position.set(a.x-26*Math.sin(a.yaw),a.y+6,a.z+26*Math.cos(a.yaw));
+        if(q.eye)camera.position.copy(q.eye);
+        else camera.position.set(a.x-26*Math.sin(a.yaw),a.y+6,a.z+26*Math.cos(a.yaw));
         const target=q.base+(!japanObjects?0:q.id===307?27:q.id===308?32:q.id===227?109:q.aim);
         const pitch=Math.atan2(camera.position.y-target,distance(camera.position,q));
         camera.rotation.set(-clamp(pitch+follow.viewPitch,-1.55,1.55),follow.viewYaw,0,'YXZ');
@@ -2534,8 +2574,28 @@ export class Roam{
       mapBase($('skyMap').getContext('2d'),p,this.map,this.nest,true,target,undefined,null,call);
     }
   }
+  visitShrine(dt){
+    const book=this.stamps,card=$('powerNotice');
+    const motion=this.piloting||this.nest.aboard&&this.p.grounded?this.nest.estate.dock:this.p;
+    const eye=this.sightView?.eye;
+    $('skyUI').classList.toggle('approachPreview',!!eye);
+    const site=book.update(this.indoor||this.prize.active||this.rescue.active?null:eye??this.p,dt,motion);
+    this.shrineGlow(book.spot,this.p,dt);
+    if(site){
+      const count=book.entries.size;
+      set('powerType','パワースポット　'+blessing(site)[0]);
+      set('powerName',site.name);
+      set('powerJournal',count===japan.pilgrimage.length?'全国の参拝印を集めました！':
+        '参拝印を集めたよ　'+count+' / '+japan.pilgrimage.length);
+      this.sfx.play('ring',.24,.89,0,1.2,'pilgrimage');
+      this.sealTime=4.3;this.sealSite=site.id;
+    }
+    if(this.sealTime>0)this.sealTime=Math.max(0,this.sealTime-dt);
+    card.hidden=this.sealTime<=0||book.spot?.id!==this.sealSite;
+  }
   update(dt,ctrl){
     this.eye=ctrl.camera;
+    if(this.stamps)this.visitShrine(dt);
     if(this.rescue.tick(dt,ctrl))return;
     if(this.prize.active){this.prize.tick(dt,ctrl);return}
     if(!$('arrival').hidden&&(this.noticeTime-=dt)<=0)$('arrival').hidden=true;
@@ -2705,6 +2765,7 @@ export class Roam{
     const swing=drift(p,seasons[this.season],gust,this.nest.safe||p.perch?0:this.hover);
     // Wind sway is visual only. Do not let it undo the wall contact or
     // stretch the extended feathers through a façade while turning.
+    const ski=p.skis,boat=p.boat;
     let spread=this.flight;
     if(japan&&spread>.02&&!boat&&!ski){
       if(japan.blocks(p.x+swing.x,p.z+swing.z,p.y+swing.y,false))swing.x=swing.z=0;
@@ -2723,7 +2784,7 @@ export class Roam{
     this.rest=Math.max(0,this.rest-dt);
     if(forward||turn||up)this.rest=0;
     this.walk+=Math.min(18.5,p.groundSpeed*3.8)*dt;
-    const ski=p.skis,boat=p.boat,walking=p.grounded&&!p.floating&&!ski&&(!boat||boat.mode==='walk');
+    const walking=p.grounded&&!p.floating&&!ski&&(!boat||boat.mode==='walk');
     this.sfx.footsteps(this.walk,p.groundSpeed,walking,this.guard.board?'board':'grass',dt);
     const stride=walking?clamp(p.groundSpeed/4,0,1):0;
     const bounce=ski ? .126 : p.grounded?.054*stride*Math.abs(Math.sin(this.walk)):.081*Math.cos(p.wing);

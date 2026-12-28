@@ -61,27 +61,35 @@ function aerialPaint(c,out){
 export function bake(g,dynamic=false,aerial=false){
  if(aerial)g.userData.landmark=true;
  const paint=aerial?new T.Color():null;
- const coords=[],colors=[],indices=[],normals=[];
+ // Allocate the final buffers once. Large landmarks used to leave four
+ // growing number arrays and their typed copies for the GC on each visit.
+ let count=0,size=0;
+ for(const o of g.children){count+=o.geometry.attributes.position.count;size+=o.geometry.index.count}
+ const coords=new Float32Array(count*3),colors=new Float32Array(count*3);
+ const indices=count>=65536?new Uint32Array(size):new Uint16Array(size);
+ const normals=dynamic?new Float32Array(count*3):null;
+ let k=0,cursor=0;
  const n=new T.Vector3(),mat=new T.Matrix3(),p=new T.Vector3(),light=new T.Vector3(-.52,.81,.34).normalize();
  for(const o of g.children){
   o.updateMatrix();mat.getNormalMatrix(o.matrix);
-  const q=o.geometry,offset=coords.length/3,c=aerial?aerialPaint(o.material.color,paint):o.material.color;
+  const q=o.geometry,offset=k/3,c=aerial?aerialPaint(o.material.color,paint):o.material.color;
   for(let i=0;i<q.attributes.position.count;i++){
    p.fromBufferAttribute(q.attributes.position,i).applyMatrix4(o.matrix);
-   coords.push(p.x,p.y,p.z);
+   p.toArray(coords,k);
    n.fromBufferAttribute(q.attributes.normal,i).applyMatrix3(mat).normalize();
-   if(dynamic)normals.push(n.x,n.y,n.z);
-   const k=dynamic?1:.71+.31*n.dot(light)+.13*n.y;
+   if(dynamic)n.toArray(normals,k);
+   const shade=dynamic?1:.71+.31*n.dot(light)+.13*n.y;
    const tint=aerial&&q.attributes.color;
-   if(tint)colors.push(tint.getX(i),tint.getY(i),tint.getZ(i));
-   else colors.push(c.r*k,c.g*k,c.b*k);
+   if(tint){colors[k]=tint.getX(i);colors[k+1]=tint.getY(i);colors[k+2]=tint.getZ(i)}
+   else{colors[k]=c.r*shade;colors[k+1]=c.g*shade;colors[k+2]=c.b*shade}
+   k+=3;
   }
-  for(let i=0;i<q.index.count;i++)indices.push(offset+q.index.getX(i));
+  for(let i=0;i<q.index.count;i++)indices[cursor++]=offset+q.index.getX(i);
  }
  const geo=new T.BufferGeometry();
- geo.setAttribute('position',new T.Float32BufferAttribute(coords,3));
- geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.setIndex(indices);
- if(dynamic)geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+ geo.setAttribute('position',new T.BufferAttribute(coords,3));
+ geo.setAttribute('color',new T.BufferAttribute(colors,3));geo.setIndex(new T.BufferAttribute(indices,1));
+ if(dynamic)geo.setAttribute('normal',new T.BufferAttribute(normals,3));
  g.clear();g.add(new T.Mesh(geo,aerial?monument:dynamic?sunlit:baked));return g;
 }
 const brown=0x874728,wood=0xb26a37,cream=0xffedbd,white=0xfff8ed,glass=0x71c9e2,ink=0x503333;

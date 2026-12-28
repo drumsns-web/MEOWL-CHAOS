@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {box,shape} from './village.mjs';
-import {barrel,line,turn,face,vec,bands} from './tokyo.mjs';
+import {barrel,line,turn,face,vec,bands,parkTree} from './tokyo.mjs';
 
 // Approximate site centres. Heights and radii are modelling envelopes in metres.
 // The last triple is the aircraft's preview offset (east, south, up).
@@ -59,7 +59,7 @@ export const landmarks=[
  [452,"増上寺","東京都",35.657417,139.748278,"港区 芝公園 三解脱門 大殿 寺院",43,181,[231,225,103]],
  [453,"レインボーブリッジ","東京都",35.63639,139.76361,"東京港 芝浦 お台場 虹の橋",127,1290,[-651,690,213]],
  [454,"フジテレビ本社ビル","東京都",35.62694,139.77444,"港区 お台場 はちたま FCGビル",128,122,[42,-303,124]],
- [455,"浅草寺","東京都",35.71472,139.79675,"台東区 浅草 雷門 宝蔵門 五重塔 寺院",53,250,[86,197,87]],
+ [455,"浅草寺","東京都",35.71472,139.79675,"台東区 浅草 雷門 かみなりもん 風雷神門 仲見世 宝蔵門 五重塔 寺院",53,496,[86,197,87]],
  [456,"明治神宮","東京都",35.67611,139.69917,"渋谷区 原宿 代々木 神社",26,120,[69,159,60]],
  [457,"伏見稲荷大社","京都府",34.96694,135.77306,"京都 千本鳥居 神社",22,116,[82,121,66]],
  [458,"平等院鳳凰堂","京都府",34.8892917,135.8076917,"宇治 平等院 寺院",18,58,[95,32,29]],
@@ -69,7 +69,8 @@ export const landmarks=[
  [462,"太宰府天満宮","福岡県",33.521528,130.534861,"太宰府 神社",20,85,[58,135,51]],
  [463,"成田山新勝寺","千葉県",35.7860528,140.318275,"成田 三重塔 寺院",29,81,[56,128,55]],
  [464,"宇佐神宮","大分県",33.523472,131.377167,"宇佐 神社",21,90,[62,142,54]],
- [465,"住吉大社","大阪府",34.612389,135.493778,"大阪 反橋 太鼓橋 神社",21,104,[69,159,57]]
+ [465,"住吉大社","大阪府",34.612389,135.493778,"大阪 反橋 太鼓橋 神社",21,104,[69,159,57]],
+ [466,"靖国神社","東京都",35.694169,139.743259,"千代田区 九段北 九段下 靖國神社 靖國神社 やすくに 神社 拝殿 神門 中門鳥居 第二鳥居 第一鳥居 大鳥居 社号標 大村益次郎銅像 大村益次郎像 外苑",28,490,[104,-30,39]]
 ];
 
 const pi=Math.PI,tau=2*pi,white=0xfff6df,stone=0x968f82,tile=0x364959,cedar=0x573221,
@@ -368,6 +369,612 @@ function pine(g,x,z,y=0,k=1){
  barrel(g,cedar,x,z,y,.42*k,4*k,.27*k,7);
  for(let i=0;i<3;i++)canopy(g,[0x345837,0x426d3d,0x587738][i],x+k*Math.sin(i*3.6)*2,y+(3+i*1.72)*k,z+(1-i)*k,(4-i*.6)*k,1.72*k,(3.4-i*.49)*k);
 }
+// Distances along the approach are approximate metres from the haiden.
+// +X is the right side for someone entering from Kudanshita.
+const axis=1.854,sinAxis=Math.sin(axis),cosAxis=Math.cos(axis);
+const firstGate=414,monumentZ=290,markerZ=460,entry=484;
+export function approachEdge(dx,dz){
+ const u=dx*cosAxis-dz*sinAxis,v=dx*sinAxis+dz*cosAxis;
+ return Math.max(Math.abs(u)-32,123-v,v-entry);
+}
+export function approachViews(q){
+ function view(name,z,eyeZ,eyeY,aim,x=0){
+  const at=(u,v)=>({x:q.x+u*cosAxis+v*sinAxis,z:q.z-u*sinAxis+v*cosAxis});
+  return {name:q.name+' '+name,base:q.base,aim,...at(x,z),
+   eye:{...at(x,eyeZ),y:q.base+eyeY},
+   preview:{...at(x,eyeZ+27),y:q.base+43,yaw:pi-axis}};
+ }
+ // Offset the eye so the marker and the left end of the torii both
+ // fit in a portrait phone viewport.
+ return [view('第一鳥居',firstGate,entry-1,3.6,10,5.35),
+  view('大村益次郎銅像',monumentZ,monumentZ+17,5.2,7.5)];
+}
+export function approachCeiling(q,x,z){
+ const dx=x-q.x,dz=z-q.z;
+ if(Math.abs(dx)>420||Math.abs(dz)>135)return -Infinity;
+ const u=Math.abs(dx*cosAxis-dz*sinAxis),v=dx*sinAxis+dz*cosAxis;
+ // Allow for the bird's collision radius at both the pillars and the lintel.
+ if(Math.abs(v-firstGate)<1.9&&u<8.55)return q.base+18.4;
+ if(Math.abs(v-136)<1.37&&u<4.01)return q.base+10.43;
+ if(Math.abs(v-109)<7.22&&u<3.03)return q.base+6;
+ if(Math.abs(v-36)<1.1&&u<2.46)return q.base+6.89;
+ return -Infinity;
+}
+
+// The four incised characters 靖國神社, drawn on the stone face in local
+// coordinates so the same strokes are visible in the canvas renderer.
+function shrineMarker(g){
+ const stone=0xcec5ae,x=11.8,z=markerZ;
+ box(g,0x938e81,x,.51,z,5.64,.75,4.35);
+ box(g,0xb0ac9f,x,1.09,z,4.36,.46,3.52);
+ box(g,0x988f7d,x,1.53,z,3.27,.5,2.69);
+ box(g,stone,x,4.95,z,1.57,6.48,1.29);
+ const glyphs=[
+  ['22 33','14 54','26 38','56 3b','1c 6a','72 e2','84 d4','66 f6','a1 a6','78 7f','78 d8 df cf','7a da','7c dc'],
+  ['22 2f','22 e2 ef','2e ee','46 d6','47 49 79 77 47','4c 7b','93 a8 bd dd dc','b4 c5','c7 ac 9d'],
+  ['21 43','15 55 48 19','37 3f','38 5a','75 7c','75 e5 ec','78 e8','7b eb','a1 af'],
+  ['21 43','15 55 48 19','37 3f','38 6a','76 e6','a1 ae','6e fe']
+ ];
+ for(let i=0;i<4;i++)for(const stroke of glyphs[i]){
+  const pts=stroke.split(' ').map(p=>[x+(parseInt(p[0],16)-8)*.088,7.99-i*1.5-parseInt(p[1],16)*.089,z+.664]);
+  for(let j=1;j<pts.length;j++)beam(g,0x302b22,...pts[j-1],...pts[j],.092,.052);
+ }
+ for(const s of signs){
+  box(g,0x343435,x+s*3.28,.99,z+1.89,.08,.09,6.9);
+  for(let i=0;i<=6;i++)box(g,0x343435,x+s*3.28,.61,z-1.5+1.11*i,.084,.94,.084);
+ }
+}
+
+// Bronze figure above a turned plinth. The vertical relief suggests the
+// dedication on the drum without inventing wording for the inscription.
+function omura(g,low){
+ const z=monumentZ,bronze=0x423f40,rim=0x312d30,base=0xbeb4a0;
+ const robe=0x43745c,fold=0x153c32,edge=0xa5bea0;
+ const n=low?12:32;
+ for(let i=0;i<3;i++){
+  box(g,i===1?0xa99f8d:base,0,.39+i*.34,z,10.8-i*1.35,.35,10.8-i*1.35);
+ }
+ barrel(g,base,0,z,1.21,3.91,1.21,3.78,8).rotation.y=pi/8;
+ barrel(g,0xa49885,0,z,2.42,3.97,.23,undefined,8).rotation.y=pi/8;
+ bands(g,0,z,[[2.65,2.74],[2.81,2.74,bronze],[3.04,2.28,rim],[3.62,1.89,bronze],
+  [3.78,1.96,rim],[3.91,1.67,bronze],[4.06,1.6,rim],[7.21,1.55,bronze],
+  [7.46,1.84,rim],[7.62,1.84,bronze],[7.84,1.46,rim],[8.04,1.42,bronze],
+  [8.13,1.54,rim],[8.35,1.14,bronze],[8.49,1.1,rim],[8.64,.95,bronze]],n);
+ if(!low){
+  const pos=[],index=[];
+  for(let i=0;i<34;i++)for(let j=0;j<16;j++){
+   const a=2*pi*i/34,y=4.23+j*.181,r=1.613-(y-4.06)*.0159;
+   function mark(left,right,lo,hi){
+    const k=pos.length/3;
+    for(const [u,v] of [[left,lo],[right,lo],[left,hi],[right,hi]])
+     pos.push(r*Math.sin(a+u),y+v,r*Math.cos(a+u));
+    index.push(k,k+1,k+2,k+2,k+1,k+3);
+   }
+   const shift=.014*Math.sin(7*i+2*j);
+   mark(shift-.014,shift+.014,0,.144);
+   mark(-.044,.042,.068+shift,.102+shift);
+   if((i+j)%3!==1)mark(-.04,-.024,.013,.12);
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(index);geo.computeVertexNormals();
+  shape(g,geo,0x0e0c10,0,0,z,1,1,1);
+ }
+ const start=g.children.length;
+ // Alternating ridges give the flared hakama and haori a pleated hem.
+ function cloth(rows,color,open){
+  const pos=[],ix=[],count=low?16:48;
+  for(let i=0;i<rows.length;i++){
+   const [y,w,d]=rows[i];
+   for(let j=0;j<=count;j++){
+    const a=open+(2*pi-2*open)*j/count,k=pos.length/3;
+    const f=1+(j%2?.055:-.038);
+    pos.push(Math.sin(a)*w*f,y+.025*Math.cos(5*a),Math.cos(a)*d*f);
+    if(j&&i)ix.push(k-count-2,k-count-1,k-1,k-1,k-count-1,k);
+   }
+  }
+  const geom=new T.BufferGeometry();
+  geom.setAttribute('position',new T.Float32BufferAttribute(pos,3));geom.setIndex(ix);geom.computeVertexNormals();
+  shape(g,geom,color,0,0,0,1,1,1);
+ }
+ for(const s of signs){
+  const a=s*.28;
+  barrel(g,fold,a,s*.09,8.69,.158,.71,.18,8);
+  canopy(g,fold,a,8.74,s*.09+.08,.177,.121,.297);
+ }
+ cloth([[9.01,.79,.48],[9.94,.602,.382],[10.72,.41,.294]],0x729384,0);
+ cloth([[9.33,.98,.55],[10.1,.724,.41],[10.66,.516,.374],
+  [11.22,.64,.33],[11.42,.264,.219]],robe,.61);
+ canopy(g,fold,0,10.96,0,.537,.493,.323);
+ barrel(g,fold,0,0,10.58,.46,.187,.458,14);
+ for(const s of signs){
+  beam(g,edge,s*.138,11.42,.142,s*.345,10.73,.339,.094);
+  beam(g,edge,s*.345,10.73,.339,s*.577,9.31,.442,.069);
+  beam(g,robe,s*.43,11.13,0,s*.832,10.57,.163,.455,.53);
+  beam(g,fold,s*.845,10.55,.142,s*.73,10.4,.478,.39,.39);
+  canopy(g,robe,s*.72,10.405,.488,.157,.159,.171);
+ }
+ // Binoculars in the left hand, cords and the crossed front of the coat.
+ for(const x of [.705,.848])barrel(g,fold,x,.59,10.035,.085,.35,.064,8);
+ beam(g,edge,-.21,11.344,.212,.181,10.85,.346,.071);
+ beam(g,robe,.18,11.304,.231,-.125,10.9,.348,.084);
+ canopy(g,edge,0,10.682,.389,.135,.112,.081);
+ barrel(g,fold,0,0,11.26,.165,.35,.163,10);
+ canopy(g,robe,0,11.79,.045,.251,.396,.262);
+ canopy(g,fold,0,11.785,-.069,.256,.313,.219);
+ canopy(g,robe,0,11.616,.146,.221,.193,.155);
+ canopy(g,edge,0,11.71,.304,.048,.094,.064);
+ for(const s of signs){
+  canopy(g,robe,.247*s,11.718,.015,.05,.086,.064);
+  beam(g,fold,.043*s,11.8,.286,.159*s,11.815,.236,.034);
+ }
+ turn(g,.33,start);
+ for(let i=start;i<g.children.length;i++)g.children[i].position.z+=z;
+}
+
+// Irregular, tapered crowns with gold tips. Reuse the two meshes along
+// the avenue and let the usual landscape batch merge them at load time.
+function ginkgo(variant){
+ const tree=new T.SphereGeometry(1,11,9),pos=tree.attributes.position,paint=[];
+ const dark=new T.Color(variant?0x233b16:0x223b1f),sun=new T.Color(variant?0xb7bd4b:0x90b744);
+ for(let i=0;i<pos.count;i++){
+  const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+  const d=Math.sin(12*x+variant+8*y-11*z)*Math.cos(22*z+8*x);
+  const r=(1+.15*d)*(1-.36*y);
+  pos.setXYZ(i,x*r,y+.14*d,z*r);
+  const c=dark.clone().lerp(sun,Math.min(1,Math.max(0,.36+.36*y+.24*d)));
+  paint.push(c.r,c.g,c.b);
+ }
+ tree.setAttribute('color',new T.Float32BufferAttribute(paint,3));
+ tree.computeVertexNormals();
+ return tree;
+}
+function gaien(g,low){
+ const crowns=low?null:[ginkgo(0),ginkgo(1)];
+ const steel=0x312626,lip=0x4c3b36,stone=0xaaa18c;
+ const length=entry-150,mid=entry-length*.5;
+ box(g,0xbcb7a8,0,-.295,mid,56,.78,length);
+ box(g,0xcac7bd,0,.153,mid,21,.117,length);
+ box(g,0x777571,0,.222,161,56,.048,12);
+ for(const s of signs){
+  box(g,0xada899,10.5*s,.188,mid,.28,.15,length);
+  box(g,0x5b683c,s*22,.16,mid,12,.16,length-12);
+  for(let i=0;i<5;i++)box(g,0xe4e1d5,(2.16*i-4.32)*s,.256,161+s*2,.94,.017,3.52);
+  // 25 m uprights and a 34 m cylindrical top beam.
+  const x=10.88*s;
+  barrel(g,stone,x,firstGate,0,1.79,.47,1.71,12);
+  barrel(g,steel,x,firstGate,.21,1.25,25,1.25,low?10:32);
+  barrel(g,lip,x,firstGate,.45,1.29,.17,undefined,low?10:32);
+  for(let j=0;j<2;j++){
+   const z=183+j*45;
+   const u=s*13.5;
+   box(g,stone,u,.8,z,4.55,1.33,4.55);
+   barrel(g,stone,u,z,1.44,2.36,1.49,1.1,8);
+   barrel(g,stone,u,z,2.93,1.11,4.86,.77,8);
+   box(g,stone,u,8,z,3.55,.69,3.55);
+   box(g,0x504d45,u,9.15,z,2.29,1.72,2.29);
+   for(const t of signs)box(g,0xaaa28e,u+t*1.2,9.15,z+1.17,.33,1.76,.33);
+   barrel(g,stone,u,z,9.97,3.43,1.42,.56,4).rotation.y=pi/4;
+   barrel(g,stone,u,z,11.37,.39,1.55,.05,8);
+  }
+  // Ginkgo rows, leaving the forecourt around the statue open.
+  for(let j=0;j<=28;j+=low?2:1){
+   const z=177+10*j;
+   if(Math.abs(z-monumentZ)<19||Math.abs(z-firstGate)<8||Math.abs(z-markerZ)<8)continue;
+   const x=(j<7?21:16.85)*s,h=13.7+2.1*Math.cos(5*j+s);
+   barrel(g,0x514334,x,z,0,.476,h*.72,.247,7);
+   if(low)canopy(g,j%3?0x60843b:0x78973d,x,h*.716,z,5.12,.44*h,5);
+   else{
+    const a=j*4.76+s;
+    shape(g,crowns[+(j%3===0)],0xffffff,x,.824*h,z,4.2,.487*h,4.36,0,a);
+    for(const t of signs){
+     beam(g,0x433927,x,.28*h,z,x+t*2.45,.52*h,z+Math.sin(a),.32);
+     canopy(g,t<0?0x456226:0x384c1c,x+t*2.65,.556*h+.7*Math.sin(a),z,2.13,2.4,2.95);
+    }
+    if(j%2===0)parkTree(g,s*25,z+1,10.6+2.4*Math.sin(j),j+9);
+   }
+  }
+ }
+ if(!low)for(const s of signs){
+  // A lower second row breaks the skyline behind the statue.
+  for(let k=-3;k<=3;k++)parkTree(g,s*(25.5+Math.sin(6*k)),monumentZ+k*9,10+1.8*Math.sin(k*2),k+12);
+  for(let k=0;k<6;k++)parkTree(g,s*(21+Math.cos(k*7)*2),414+12*k,10+1.6*Math.sin(k),k+22);
+ }
+ box(g,steel,0,19.26,firstGate,21.8,1.72,1.12);
+ const lintel=barrel(g,steel,0,firstGate,0,1.35,34,undefined,low?12:36);
+ lintel.rotation.z=pi/2;lintel.position.y=26.31;
+ shrineMarker(g);
+ omura(g,low);
+}
+
+// Yasukuni's inner approach faces east-northeast. Model the curved hip
+// and gable roofs with continuous surfaces, including the landable ridges.
+function yasukuni(g,low){
+ const patina=0x306452,ridge=0x558977,bronze=0x153329,oak=0xae7940,dark=0x28180d;
+ const petal=new T.SphereGeometry(1,5,3),disc=new T.CircleGeometry(1,24);
+ const gilt=petal.clone(),tints=[];
+ for(let i=0;i<gilt.attributes.position.count;i++){
+  const c=new T.Color(0xe89718).lerp(new T.Color(0xffda57),.5+.5*gilt.attributes.position.getY(i));
+  tints.push(c.r,c.g,c.b);
+ }
+ gilt.setAttribute('color',new T.Float32BufferAttribute(tints,3));
+ function chrysanthemum(x,y,z,r,c){
+  if(!low)for(let i=0;i<16;i++){
+   const a=i*pi/8;
+   shape(g,c===gold?gilt:petal,c,x-r*.56*Math.sin(a),y+r*.56*Math.cos(a),z,.105*r,.44*r,.065*r,a);
+  }
+  shape(g,disc,c,x,y,z+.018,low?r:r*.16,low?r:r*.16,1);
+ }
+ // A shallow hip below the tall gable, with a rolled copper edge.
+ function hip(w,d,y,rise,z){
+  const pos=[],ix=[],n=low?4:10,m=low?8:28;
+  function section(rows,cols,point){
+   const start=pos.length/3;
+   for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++){
+    pos.push(...point(i/rows,j/cols));
+    if(i<rows&&j<cols){
+     const a=start+i*(cols+1)+j,b=a+cols+1;
+     ix.push(a,a+1,b,b,a+1,b+1);
+    }
+   }
+  }
+  const edge=(t,u)=>[u*w*(1-.33*Math.min(1,t*2)),y+rise*(.27*t+.73*t*t+.16*u**4*(1-t)**3),d*(1-t)];
+  for(const s of signs){
+   section(n,m,(t,u)=>{
+    const [x,Y,Z]=edge(t,2*u-1);
+    return [s*x,Y,z+s*Z];
+   });
+   section(n/2,m/2,(t,u)=>{
+    const [x,Y,Z]=edge(.5*t,1);
+    return [s*x,Y,z+s*Z*(1-2*u)];
+   });
+   section(1,2,(t,u)=>[s*w*.67,y+rise*(.3175+t*(.6825-Math.abs(2*u-1)*.6825)),z+s*d*(.5-u)]);
+   for(let i=0;i<m;i++){
+    const [x,Y]=edge(0,2*i/m-1),[X,H]=edge(0,2*(i+1)/m-1);
+    beam(g,dark,x,Y-.42,z+s*d,X,H-.42,z+s*d,.76);
+    beam(g,ridge,x,Y,z+s*d,X,H,z+s*d,.24);
+   }
+   for(const v of signs){
+    for(let i=0;i<n/2;i++){
+     const [x,Y,Z]=edge(i/n,1),[X,H,D]=edge((i+1)/n,1);
+     beam(g,ridge,s*x,Y,z+v*Z,s*X,H,z+v*D,.36);
+    }
+    beam(g,oak,s*w*.67,y+rise*.3175,z+v*d*.5,s*w*.67,y+rise,z,.46);
+    box(g,ridge,s*(w*.67-.05),y+rise+.37,z,.77,1.38,.91);
+   }
+   box(g,dark,s*w,y+rise*.16-.4,z,.68,.81,2*d);
+   box(g,cedar,0,y-.88,z+s*d*.85,1.9*w,.69,d*.29);
+  }
+  const geom=new T.BufferGeometry();
+  geom.setAttribute('position',new T.Float32BufferAttribute(pos,3));geom.setIndex(ix);geom.computeVertexNormals();
+  shape(g,geom,patina,0,0,0,1,1,1);
+  box(g,ridge,0,y+rise+.29,z,1.4*w,.99,1.11);
+  box(g,bronze,0,y+rise+.85,z,1.42*w,.21,1.19);
+ }
+ function portal(z,h,timber){
+  const c=timber?oak:bronze;
+  for(const s of signs){
+   const x=s*h*.368;
+   barrel(g,stone,x,z,0,h*.077,.57,undefined,10);
+   barrel(g,c,x,z,.56,h*.048,h*.88,h*.046,low?8:16);
+   barrel(g,c,x,z,h*.86,h*.063,h*.055,undefined,12);
+  }
+  box(g,c,0,h*.702,z,h*1.06,h*.065,h*.05);
+  const lintel=barrel(g,c,0,z,-h*.662,h*.051,h*1.324,undefined,low?8:20);
+  lintel.rotation.z=pi/2;lintel.position.y=.945*h;
+ }
+ box(g,0xb7af9b,0,-.54,28,112,1.22,213);
+ box(g,0xcfc8b8,0,.13,81,14,.19,139);
+ for(const s of signs){
+  box(g,stone,s*7.13,.21,81,.31,.18,139);
+  box(g,0x435d35,s*38,.09,80,40,.18,134);
+  for(let j=0;j<8;j++){
+   const x=10*s,z=22+17*j;
+   box(g,stone,x,.45,z,1.45,.55,1.45);
+   barrel(g,stone,x,z,.6,.47,1.8,.34,6);
+   box(g,stone,x,2.45,z,1.27,.24,1.27);
+   box(g,0xf3dfb2,x,3,z,.95,.94,.95);
+   barrel(g,bronze,x,z,3.47,1.31,.71,.16,4).rotation.y=pi/4;
+   barrel(g,gold,x,z,4.18,.15,.38,.03,6);
+  }
+  // Keep a gap round the roofs, with a continuous tree line behind them.
+  for(let j=0;j<(low?22:43);j++){
+   const n=j+(s+1)*23,z=-65+(j%22)*9.7+Math.sin(n*11)*2;
+   const x=(z<20?26.9:z<120?21:26)+(j>=22?23:0)+3*Math.cos(n*2);
+   if((z<20&&x<27)||(z>98&&z<120)||(Math.abs(z-52)<15&&Math.abs(x-43)<17))continue;
+   parkTree(g,x*s,z,7.4+Math.sin(n*8)*2.5+(x>30?3:0),n);
+  }
+  for(let j=0;j<(low?5:13);j++)parkTree(g,s*((j%7)*8+4),-72-(j>=7?12:0),10+(j%4)*1.54,j+11);
+  box(g,0x495c34,s*48,.09,-29,20,.18,91);
+  if(!low)for(let j=0;j<7;j++)parkTree(g,s*(52+3*Math.cos(j)),j*10+75,9+1.38*Math.sin(j*8),j+23);
+ }
+ // Honden and the covered link behind the worship hall.
+ hall(g,0,-49,0,31,25,15,cedar,patina,0xcdba91);
+ box(g,cedar,0,3,-26,7,6,28);
+ roof(g,0,6,-26,11,29,2.1,patina);
+ for(const s of signs){
+  for(const dz of [-1,1])beam(g,oak,s*8.4,12.1,-49-5*dz,s*8.4,18.7,-49+3.6*dz,.43);
+  box(g,white,s*36,2.1,-14,4.7,4,90);
+  roof(g,s*36,4.1,-14,7,92,1.1,patina);
+  if(!low)hall(g,s*43,52,0,21,18,9,cedar,patina);
+  else{
+   box(g,wood,s*43,2.73,52,17,5.46,14);
+   roof(g,s*43,5.22,52,21,18,3.78,patina);
+  }
+ }
+ // Haiden, lattice shutters, white curtain, projecting triangular gable
+ // and the lower cusped canopy over the offering box.
+ box(g,stone,0,.61,0,39,1.17,25);
+ box(g,cedar,0,4.7,0,34,7.5,19);
+ hip(22,14,9.6,9.55,0);
+ for(let i=-3;i<=3;i++){
+  const x=i*4.6;
+  box(g,dark,x,4.23,9.61,4.43,5.85,.24);
+  if(!low)for(let j=-5;j<=5;j++)box(g,wood,x+j*.38,4.06,9.82,.124,5.33,.17);
+  for(const y of [2,4.6,6.8])box(g,wood,x,y,9.87,4.52,.23,.2);
+  if(Math.abs(i)===3)box(g,0xfff7e5,x,6.37,11.22,4.53,2.61,.17);
+  if(Math.abs(i)===3)chrysanthemum(x,6.35,11.36,.87,0x312d29);
+ }
+ for(let i=-4;i<=3;i++){
+  const x=(i+.5)*4.6;
+  barrel(g,cedar,x,11.5,1.16,.49,7.89,undefined,10);
+  box(g,wood,x,8.12,11.7,1.38,.59,3.49);
+  box(g,cedar,x,8.62,11.7,2.17,.44,3.79);
+ }
+ for(let i=0;i<7;i++)box(g,stone,0,1.12-.15*i,12.67+i*.56,18,.18,.57);
+ for(const s of signs){
+  for(const x of [3.65,8.35])barrel(g,cedar,s*x,15.48,.3,.48,7.25,undefined,10);
+  const n=low?6:18;
+  const arch=t=>7.43+2.45*Math.exp(-11*t*t)+.38*t**5;
+  const gable=t=>16.5-9.7*t+2.6*t*t;
+  for(let j=0;j<n;j++){
+   const from=j/n,to=(j+1)/n,u=(j+.5)/n;
+   const strip=(c,w,fn,z,offset,h,d)=>{
+    const dy=fn(to)-fn(from),dx=w/n;
+    box(g,c,s*w*u,(fn(from)+fn(to))/2+offset,z,Math.hypot(dx,dy)+.07,h,d,s*Math.atan2(dy,dx));
+   };
+   const h=gable(u);
+   box(g,dark,s*11*u,(h+8.73)/2,13.95,11/n+.02,h-8.73,.39);
+   strip(patina,11,gable,8,0,.64,13.52);
+   strip(oak,11,gable,14.78,-.51,.39,.39);
+   strip(patina,10.35,arch,15,0,.47,5.75);
+   strip(wood,10.35,arch,17.88,-.46,.61,.32);
+   strip(oak,10.35,arch,17.91,-.83,.15,.36);
+  }
+  beam(g,wood,s*8.8,9.27,14.24,0,14.96,14.24,.33);
+  box(g,wood,s*4.6,10.75,14.19,.29,3.14,.25);
+ }
+ box(g,oak,0,10.05,14.22,19.2,.41,.51);
+ box(g,cedar,0,7.12,15.5,19.8,.58,1.25);
+ for(let i=-2;i<=2;i++){
+  const x=i*3.88;
+  box(g,0xfff8eb,x,5.85,16.65,3.84,1.87,.13);
+  chrysanthemum(x,5.83,16.76,.72,0x111722);
+  if(!low)for(const s of signs)box(g,0xeae3d6,x+s*1.82,5.85,16.74,.11,1.87,.12);
+ }
+ box(g,dark,0,6.98,16.64,20,.39,.54);
+ box(g,wood,0,1.52,15.31,6.12,1.45,1.82);
+ box(g,dark,0,2.26,15.31,6.34,.22,1.98);
+ chrysanthemum(0,12.54,14.41,1.25,gold);
+ chrysanthemum(0,1.51,16.36,.55,gold);
+ portal(36,10.3,true);
+ // Shinmon with a pair of six-metre doors and gilded chrysanthemum crests.
+ hip(14.1,6.5,8.64,5.21,109);
+ for(const s of signs){
+  box(g,cedar,s*6.07,3.27,111.46,4.8,6.14,.71);
+  box(g,wood,s*6.07,3.3,111.89,4.22,5.64,.22);
+  if(!low)for(let i=-4;i<=4;i++)box(g,cedar,s*6.07+i*.45,3.3,112.01,.036,5.64,.035);
+  for(const y of [1,5.67]){
+   box(g,dark,s*6.07,y,112.03,4.19,.24,.14);
+   if(!low)for(let i=-3;i<=3;i++)box(g,gold,s*6.07+i*.58,y,112.12,.13,.13,.06);
+  }
+  chrysanthemum(s*6.07,3.47,112.15,.75,gold);
+  for(const x of [3.52,8.6,11.8])for(const dz of [-3,3])
+   barrel(g,cedar,s*x,109+dz,.21,.56,7.44,undefined,10);
+  box(g,white,s*34,2.18,109,44,4.18,1.5);
+  roof(g,s*34,4.31,109,44.5,3.36,1.05,patina,.91);
+ }
+ for(let i=-6;i<=6;i++){
+  box(g,wood,i*1.79,7.65,113.25,1,.56,3.73);
+  box(g,cedar,i*1.79,8.06,113.61,1.5,.32,4.67);
+ }
+ box(g,cedar,0,7.09,109,25,1.56,8.27);
+ box(g,oak,0,6.36,113.21,23.91,.22,.22);
+ portal(136,15.6,false);
+ gaien(g,low);
+ turn(g,axis);
+}
+
+// The paper and lettering share the same curved profile. Bake them into
+// the temple mesh so the lantern also works offline and in software 3D.
+function greatLantern(g,z,low){
+ const p=[],rgb=[],idx=[],c=new T.Color();
+ const radius=v=>1.65*Math.pow(Math.max(.012,1-Math.abs(v)**3.15),.31);
+ function vertex(a,v,lift,paint,shade=1){
+  const r=radius(v)+lift;
+  p.push(r*Math.sin(a),4.45+1.95*v,z+r*Math.cos(a));
+  c.setHex(paint).multiplyScalar(shade);rgb.push(c.r,c.g,c.b);
+ }
+ const n=low?16:44,m=low?16:86;
+ for(let j=0;j<=m;j++)for(let i=0;i<=n;i++){
+  const k=p.length/3,v=j*2/m-1;
+  vertex(i*tau/n,v,0,0xfa1008,(j%2&&!low?.68:1)*(.95-.25*v*v));
+  if(i&&j)idx.push(k-n-2,k-n-1,k,k-n-2,k,k-1);
+ }
+ // Hand-drawn 雷 / 門 in cylindrical coordinates, with an ivory keyline.
+ const strokes=[
+  [-.65,.852,.65,.852],[-.92,.65,-.82,.724,.82,.724,.92,.65],
+  [0,.85,0,.395],[-.69,.563,-.25,.582],[.25,.582,.69,.563],
+  [-.69,.418,-.26,.448],[.26,.448,.69,.418],
+  [-.78,.024,-.78,.308,.78,.308,.78,.024,-.78,.024],
+  [-.74,.166,.74,.166],[0,.3,0,.03],
+  [-.83,-.842,-.83,-.122,-.184,-.122,-.184,-.482,-.81,-.482],
+  [-.79,-.3,-.19,-.3],[.82,-.486,.185,-.486,.185,-.122,.83,-.122,.83,-.78,.694,-.9,.09,-.767],
+  [.22,-.301,.808,-.301]
+ ];
+ for(const border of [true,false]){
+  const paint=border?0xffe3be:0x0c0909,lift=border?.026:.046;
+  for(const [i,path] of strokes.entries()){
+   const w=(i===2||i>=10?.068:i===7?.058:.05)+(border?.019:0);
+   for(let t=2;t<path.length;t+=2){
+    const x=path[t-2],y=path[t-1],dx=path[t]-x,dy=path[t+1]-y;
+    const length=Math.hypot(dx*.8,dy),a=dy/length*w*1.25,b=-dx*.8/length*w;
+    const steps=Math.ceil(length*(low?6:15));
+    for(let j=0;j<=steps;j++){
+     const f=(j/steps)*(1+w/length)-w*.5/length;
+     const k=p.length/3;
+     for(const sign of signs)vertex(.93*(x+dx*f+a*sign),.931*(y+dy*f+b*sign),lift,paint);
+     if(j)idx.push(k-2,k-1,k,k,k-1,k+1);
+    }
+   }
+  }
+ }
+ const geo=new T.BufferGeometry();
+ geo.setAttribute('position',new T.Float32BufferAttribute(p,3));
+ geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+ geo.setIndex(idx);geo.computeVertexNormals();
+ // Keep the painted strokes lit like paper regardless of stroke direction.
+ const normal=geo.attributes.normal;
+ for(let i=(n+1)*(m+1);i<normal.count;i++){
+  const len=Math.hypot(p[i*3],p[i*3+2]-z);
+  normal.setXYZ(i,p[i*3]/len,0,(p[i*3+2]-z)/len);
+ }
+ shape(g,geo,0xffffff,0,0,0,1,1,1);
+ bands(g,0,z,[[2.01,.61],[2.09,.67,gold],[2.15,.51,cedar],[2.46,.52,gold],[2.56,.82,0x231815],[2.62,.91,gold]],low?12:26);
+ barrel(g,gold,0,z,6.28,.61,.67,.47,16);
+ box(g,ink,0,2.305,z+.518,.43,.21,.03);
+}
+function kinryuzan(g,z){
+ box(g,cedar,0,7.3,z,2.97,1.31,.23);
+ box(g,gold,0,7.3,z+.13,2.79,1.16,.07);
+ box(g,0x0b2926,0,7.3,z+.17,2.66,1.05,.05);
+ // The plaque reads from right to left.
+ const kanji=[
+ ['21 2d ed e4','81 8d'],
+ ['22 62','41 42','34 45','54 45','16 76','28 68 6e 5e','28 2e','2a 6a','2c 6c','91 95 e5 e7 97 9d ae fe fc','a3 e3','a9 e9','ab eb'],
+ ['17 81 f7','55 b5','38 d8','52 81 b4','85 8e','4a 6c','ca ac','2e ee']
+ ];
+ for(let i=0;i<3;i++)for(const stroke of kanji[i]){
+  const a=stroke.split(' ').map(s=>[(i-1)*.83+(parseInt(s[0],16)-8)*.052,7.76-parseInt(s[1],16)*.058,z+.213]);
+  for(let j=1;j<a.length;j++)beam(g,0xffd34c,...a[j-1],...a[j],.056,.032);
+ }
+}
+function guardian(g,x,z,s){
+ const bronze=0x58412e,patina=0x386459,skin=s<0?bronze:patina;
+ const ball=(c,u,y,v,w,h=w,d=w)=>canopy(g,c,x+u,y,z+v,w,h,d);
+ ball(stone,0,2.65,0,.95,.21,.49);
+ for(const k of signs){
+  const leg=k*.42;
+  beam(g,skin,x+k*.22,3.45,z,x+leg,3.06+k*.15,z+.23,.29);
+  beam(g,skin,x+leg,3.06+k*.15,z+.23,x+leg*.6,2.74,z,.24);
+  ball(0x30241d,leg*.71,2.77,.14,.22,.13,.27);
+  beam(g,skin,x+k*.37,4.09,z,x+k*.73,4.12-k*.33,z+.05,.24);
+  beam(g,skin,x+k*.73,4.12-k*.33,z+.05,x+k*.9,4.36-k*.32,z+.24,.18);
+  ball(skin,k*.86,4.33-k*.32,.24,.14);
+ }
+ ball(skin,0,3.92,0,.455,.53,.29);
+ ball(0x905427,0,3.47,0,.56,.19,.36);
+ ball(0x281e17,0,4.68,0,.32,.33,.29);
+ ball(skin,0,4.54,.12,.235,.265,.26);
+ for(const k of signs)ball(gold,k*.093,4.57,.36,.049,.029,.028);
+ for(let j=0;j<8;j++){
+  const a=(j-3.5)*.51,u=1.025*Math.sin(a),y=4.16+Math.cos(a);
+  if(s<0){
+   ball(0x9e7334,u,y,-.26,.213,.213,.115);
+   ball(cedar,u,y,-.17,.173,.173,.072);
+  }else ball(0x898668,u*.89,y,-.19,.38,.33,.22);
+ }
+}
+export const thunderZ=425;
+function kaminarimon(g){
+ const z=thunderZ,low=g.userData.low,red=0xcc2d0d,black=0x201d21,green=0x37a98d;
+ const panel=(c,x,y,d,w,h,l)=>box(g,c,x,y,z+d,w,h,l);
+ const first=g.children.length;
+ panel(stone,0,.083,4,40,.19,23);
+ panel(0xc6baa4,0,.148,3,14.8,.12,25);
+ if(!low){
+  for(let i=-6;i<=6;i++)panel(stone,i*1.12,.211,7,.022,.008,17);
+  for(let i=0;i<=16;i++)panel(stone,0,.212,i*1.02,14.8,.008,.022);
+ }
+ for(const s of signs){
+  const x=s*4.69;
+  panel(0x251815,x,3.31,-.78,3.21,6.42,2.37);
+  panel(black,x,4.18,.43,3.17,3.88,.18);
+  panel(red,x,.42,1.61,3.24,.43,.44);
+  panel(red,x,2.13,1.61,3.24,.35,.39);
+  panel(red,x,5.86,1.61,3.24,.33,.39);
+  if(!low)guardian(g,x,z+.97,s);
+  const n=low?8:17;
+  for(let i=0;i<n;i++){
+   const u=x+((i+.5)/n-.5)*3.07;
+   panel(green,u,1.53,1.62,1.91/n,1.98,.105);
+   panel(green,u,6.28,1.62,1.91/n,.61,.12);
+   if(!low)barrel(g,green,u,z+1.62,2.51,.085,.21,.006,4);
+  }
+  for(const u of [s*3.06,s*6.29])for(const v of [-1.58,1.72]){
+   barrel(g,red,u,z+v,.21,.365,6.58,.34,low?8:22);
+   barrel(g,black,u,z+v,.21,.395,.65,.4,12);
+   for(const y of [.86,6.28])barrel(g,0x8d6831,u,z+v,y,.375,.105,.37,12);
+   panel(red,u,7,v,.98,.68,1.21);
+   if(!low)for(let i=0;i<3;i++)panel(cedar,u,7.46+i*.25,v,1.28+.44*i,.23,1.69+.47*i);
+  }
+ }
+ panel(red,0,6.72,0,13.51,.48,4.42);
+ panel(white,0,7.49,0,13,.99,3.75);
+ panel(cedar,0,8.08,0,14.31,.46,6.6);
+ panel(red,0,8.42,0,15.14,.28,7.72);
+ if(!low)for(let j=-22;j<=22;j++){
+  panel(white,j*.33,8.13,3.33,.14,.19,.14);
+  panel(white,j*.33,8.44,3.89,.13,.17,.151);
+ }
+ roof(g,0,8.98,z,16.9,8.75,2.84,tile,.69);
+ if(!low)for(let j=-34;j<=34;j++){
+  const x=j*.24;
+  beam(g,0x59606a,x,9.05,z+4.43,x*.878,9.96,z+2.39,.097);
+  canopy(g,0x5d6673,x,8.93,z+4.44,.11,.11,.102);
+  beam(g,0x59606a,x*.878,9.96,z+2.39,x*.69,11.85,z+.09,.083);
+ }
+ // Lacquer and verdigris carry their own pigment instead of masonry grey.
+ const palette=new Map([[red,0xd33416],[green,0x32aa89],[black,0x180d0c]]);
+ const coated=new Map();
+ for(let i=first;i<g.children.length;i++){
+  const o=g.children[i],tone=palette.get(o.material.color.getHex());
+  if(!tone)continue;
+  if(!coated.has(tone))coated.set(tone,new Map());
+  const variants=coated.get(tone);
+  if(!variants.has(o.geometry)){
+   const geo=o.geometry.clone(),c=new T.Color(tone),a=new Float32Array(geo.attributes.position.count*3);
+   for(let j=0;j<a.length;j+=3)c.toArray(a,j);
+   geo.setAttribute('color',new T.BufferAttribute(a,3));variants.set(o.geometry,geo);
+  }
+  o.geometry=variants.get(o.geometry);
+ }
+ greatLantern(g,z+1.26,low);
+ kinryuzan(g,z+2.54);
+ // The approach and the diagonal pedestrian crossings are part of the
+ // same static batch. Their top is low enough to walk across.
+ panel(0x444955,0,.055,29,82,.12,27);
+ panel(0x444955,0,.055,49,30,.12,27);
+ for(const s of signs){
+  for(let j=0;j<21;j++){
+   const t=j-10;
+   panel(0xeeebde,s*17,.126,29+t*1.15,4.4,.021,.47);
+   panel(0xeeebde,t*1.29,.126,s*11.8+29,.51,.021,3.44);
+   if(Math.abs(t)>1)box(g,0xeeeae1,t*1.11,.13,z+29+t*s*.79,.59,.025,3.65,0,-s*.62);
+  }
+ }
+ panel(0xbfb7ad,0,.06,-157,12,.18,305);
+ for(const s of signs)for(let j=0;j<12;j++){
+  const v=-19-j*20.93;
+  panel(cedar,s*8.44,2.41,v,9,4.82,19.5);
+  panel(0xece3ce,s*8.44,4.93,v,9.95,.41,19.9);
+  panel(j%3?tile:copper,s*8.44,5.31,v,5.96,.38,19.9);
+  panel(red,s*3.69,3.24,v,.74,.49,19.5);
+  if(!low)for(let t=-2;t<=2;t++){
+   panel(red,s*3.98,1.59,v+t*3.91,.37,3,.25);
+   panel(white,s*3.68,4.03,v+t*3.91,.22,.87,3.46);
+  }
+ }
+}
 function temple(g,n){
  const dark=[6,20,29,32,48,52,56,59,61].includes(n),post=dark?cedar:vermilion;
  if(n===6||n===19){pagoda(g,0,0,n===6?29:20,5,post);return}
@@ -382,7 +989,7 @@ function temple(g,n){
  if(n===52||n===55||n===29||n===20){
   const zo=n===52,asa=n===55,tod=n===29;
   const w=zo?57:asa?51:tod?60:31,d=zo?52:asa?54:tod?53:57,h=zo?40:asa?33:tod?49:30;
-  const len=zo?138:asa?228:72;
+  const len=zo?138:asa?142:72;
   avenue(g,len,zo?20:16,!asa);
   box(g,0xbdb5a4,0,-.08,12,132,.31,99);
   box(g,0xcdc6b7,0,.06,48,asa?65:35,.19,38);
@@ -417,14 +1024,8 @@ function temple(g,n){
    turn(g,1.25);
   }else if(asa){
    gate(g,0,95,23);
-   gate(g,0,230,12);
+   kaminarimon(g);
    pagoda(g,-64,63,53);
-   for(const s of signs)for(let j=0;j<11;j++){
-    const z=110+j*10.2;
-    box(g,cedar,s*10,2.6,z,10,5.2,10);
-    box(g,j%2?copper:tile,s*10,5.6,z,11,1,10.25);
-    box(g,vermilion,s*4.9,3.7,z,.53,.8,9);
-   }
    hall(g,49,6,0,24,29,21);
   }else{
    gate(g,0,67,19,post,false);
@@ -516,18 +1117,17 @@ function temple(g,n){
   for(const s of signs)hall(g,s*42,0,0,9,69,9,post);
   return;
  }
- const raised=n===60?11:0,roofColor=n===56?copper:n===61?wood:tile;
+ const raised=n===60?11:0,roofColor=n===56?copper:tile;
  avenue(g,72,11,n!==57);
  if(raised)for(let i=0;i<21;i++)box(g,stone,0,(21-i)*.26,0,42,(21-i)*.52,32+i*1.83);
  hall(g,0,0,raised,34,26,n===32?24:18,post,roofColor);
  for(const s of signs)hall(g,s*23,-5,raised,14,22,12,post,roofColor);
- if(n===61||n===32){
-  for(const s of signs)for(const t of signs)beam(g,wood,s*8,n===32?19:13,t*6,s*8,n===32?27:21,-t*3,.8);
-  if(n===32)for(let j=-8;j<=8;j++){
+ if(n===32){
+  for(const s of signs)for(const t of signs)beam(g,wood,s*8,19,t*6,s*8,27,-t*3,.8);
+  for(let j=-8;j<=8;j++){
    oval(g,0xcc9b5a,j*.89,7+j*j*.024,12,.95,1.15,.82);
    if(j%4===0)barrel(g,0xb38b54,j*.89,12,4+j*j*.024,1.1,2.5,.65,10);
   }
-  else for(let j=-5;j<=5;j++)box(g,gold,j*1.34,18,0,.68,.86,5);
  }
  torii(g,0,65,14,n===9?stone:post);
  if(n===57){
@@ -548,7 +1148,7 @@ function temple(g,n){
    box(g,wood,0,y,44+i,6,.43,1.25,0,0,i*.096);
    for(const s of signs)box(g,vermilion,s*2.9,y+1,44+i,.3,1.81,.32);
   }
- }else if(n!==61)gate(g,0,40,n===9?14:13,n===9?gold:post,false);
+ }else gate(g,0,40,n===9?14:13,n===9?gold:post,false);
  if(n===9){
   pagoda(g,-31,54,29);
   for(const s of signs){
@@ -782,12 +1382,192 @@ function heritage(g,n){
   }
  }
 }
+// Ise's two sanctuaries share a raised, unpainted timber frame. The
+// storehouses stand behind the Naiku hall and in front of the Geku hall.
+function ise(g,inner){
+ const cypress=0xd1a66b,straw=0xa6773e,cap=0xf7be45;
+ const low=g.userData.low;
+ box(g,0xc0bbab,0,-.3,3,62,.96,68);
+ box(g,0xb3ae98,0,.03,48,12,.27,27);
+ function sanctuary(x,z,scale,logs){
+  const start=g.children.length;
+  box(g,0x5d432e,0,1.53,0,14.4,3.1,8.8);
+  box(g,oak,0,3.08,0,17.9,.68,10.4);
+  box(g,cypress,0,6.53,0,14.6,6.37,8.27);
+  for(const s of signs){
+   for(let j=-2;j<=2;j++)barrel(g,oak,j*3.52,4.29*s,0,.37,9.81,undefined,10);
+   box(g,cypress,0,4.71,s*5.29,17.7,.26,.22);
+   for(let j=-4;j<=4;j++)box(g,oak,2.16*j,4.05,s*5.29,.19,1.42,.2);
+   box(g,cedar,s*1.05,6.14,4.32,2.06,5.55,.29);
+   box(g,cap,s*.28,5.9,4.5,.15,.68,.13);
+   barrel(g,cypress,s*9.08,0,0,.51,16.78,undefined,12);
+   for(let i=0;i<12;i++){
+    const z=4.24*(1-i/12);
+    box(g,oak,s*7.2,9.78+.435*i,0,.32,.47,z*2);
+   }
+   // A thick thatched gable, with courses of straw along the eaves.
+   box(g,straw,0,12.45,s*3.41,21.45,1.36,10.26,0,0,s*.824);
+   box(g,oak,0,8.53,s*7.04,21.6,.57,.45);
+   if(!low)for(let j=1;j<=12;j++){
+    const t=j/13;
+    box(g,0xb88a49,0,16.62-7.5*t,s*(.48+6.94*t),21.47,.063,.125,0,0,s*.824);
+   }
+   for(const t of signs){
+    beam(g,cypress,10.49*s,9.05,t*7.17,10.49*s,20.98,-t*3.72,.53,.47);
+    beam(g,cap,10.49*s,19.63,-t*2.48,10.49*s,21.02,-t*3.75,.56,.51);
+    // Horizontal tip cuts at Naiku, upright at Geku.
+    box(g,cap,10.49*s,21,-t*3.74,.56,inner?.21:.84,inner?.81:.21);
+    if(!low)for(let j=0;j<4;j++)box(g,oak,s*11.15,15.07-j*.49,t*(1.57+j*.44),1.72,.125,.125);
+   }
+  }
+  box(g,cypress,0,16.52,0,22.1,.87,.98);
+  for(let i=0;i<logs;i++){
+   const x=17*((i+.5)/logs-.5);
+   const log=barrel(g,cypress,x,0,15.48,.44,3.88,undefined,10);
+   log.rotation.x=pi/2;
+   for(const s of signs)barrel(g,cap,x,s*1.89,17.28,.46,.29,undefined,10).rotation.x=pi/2;
+  }
+  for(let i=0;i<10;i++)box(g,cypress,0,3.26-i*.32,5.38+.39*i,3.5,.3,.44);
+  for(let j=start;j<g.children.length;j++){
+   const o=g.children[j];
+   o.position.multiplyScalar(scale);o.position.x+=x;o.position.z+=z;
+   o.scale.multiplyScalar(scale);
+  }
+ }
+ const oak=0xb38552;
+ sanctuary(0,0,1,inner?10:9);
+ for(const s of signs)sanctuary(s*14,inner?-10:10,.45,5);
+ for(let i=0;i<4;i++){
+  const w=20+i*3.2,d=17+i*4.95,h=2.53-i*.22;
+  for(const s of signs){
+   box(g,cypress,s*w,h*.5,0,.42,h,d*2);
+   box(g,wood,s*w,h,0,.66,.29,d*2+.75);
+   box(g,cypress,s*(w+2.45)/2,h*.5,d,w-2.45,h,.4);
+   box(g,wood,s*(w+2.45)/2,h,d,w-2.32,.25,.63);
+   if(!low)for(let j=0;j<8;j++)box(g,oak,s*(w-(w-2.48)*j/7),h*.5,d+.26,.17,h+.24,.22);
+   barrel(g,oak,s*2.38,d,0,.29,5.3,undefined,8);
+  }
+  box(g,cypress,0,h*.5,-d,2*w,h,.45);
+  for(const s of signs)box(g,straw,0,5.45,d+s*.91,7.65,.63,2.69,0,0,s*.61);
+  box(g,oak,0,6.39,d,8,.4,.4);
+ }
+ for(const s of signs){
+  barrel(g,cypress,s*4.72,51,0,.58,12,undefined,14);
+  for(let i=0;i<13;i++)parkTree(g,s*(i<9?36+3*Math.sin(i*4):14+(i-9)*7),i<9?-33+8.4*i:47+6*Math.cos(i),10+2.72*Math.sin(i*5),i+9);
+ }
+ // A screen of taller trees behind the enclosure.
+ for(let i=-4;i<=4;i++)parkTree(g,i*8.9,-41+Math.sin(i)*2,13.3+Math.cos(i*5)*2.2,i+5);
+ if(!low)for(let i=-5;i<=5;i++){
+  const x=i*8.35;
+  pine(g,x,-51+.006*x*x,0,2.03+.41*Math.sin(i*2.2));
+ }
+ box(g,oak,0,8.86,51,13,.65,.5);
+ barrel(g,cypress,0,51,3.09,.68,17.82,undefined,16).rotation.z=pi/2;
+}
+
+// Lightweight families for the other sites. All render into the same
+// indexed mesh used for ground contact, including the paths and platforms.
+function shrine(g,q,low){
+ const style=q.shrineStyle;
+ if(style==='ise'){ise(g,q.id===461);return}
+ const hill=style==='steps'||style==='nachi',high=style==='stage';
+ const lakeside=style==='lake',sea=style==='coast'||style==='rocks'||lakeside;
+ const court=style==='heian'||style==='kasuga',shinto=style==='timber';
+ const post=['grove','steps','timber','suwa','kumano','kibitsu','rope'].includes(style)?cedar:
+  style==='lacquer'?0x291e1b:vermilion;
+ const finish=shinto||style==='kumano'?0x90633a:style==='ryukyu'?0xb2452f:
+  style==='lacquer'?0x243131:court||q.id%3===1?copper:tile;
+ const y=high?10:hill?6:0,w=court?41:high?32:29+q.id%8,d=20+q.id%6,h=high?16:hill?16:17+q.id%4;
+ box(g,0xb7b19c,0,-.36,3,69,.98,61);
+ avenue(g,54,court?17:11,false);
+ if(hill||high){
+  if(high){
+   for(let x=-16;x<=16;x+=4)for(const z of [-9,1,11]){
+    box(g,post,x,5,z,.68,10,.68);
+    if(x<16)beam(g,wood,x,.2,z,x+4,9.87,z,.38);
+   }
+   box(g,cedar,0,9.55,0,37,.93,27);
+  }else box(g,stone,0,3,0,42,6,26);
+  for(let i=0,n=low?10:32;i<n;i++){
+   const r=y*(1-i/n);
+   box(g,stone,0,r*.5,13+21*(i+.5)/n,11,r,21/n+.02);
+  }
+  for(const s of signs)beam(g,post,s*5.62,y+.65,13,s*5.62,.8,34,.3);
+ }
+ hall(g,0,0,y,w,d,h,post,finish,shinto?0xe5be80:white);
+ if(!low){
+  for(const s of signs){
+   box(g,post,s*w*.34,y+2.16,d*.48,7.1,.23,.24);
+   for(let i=0;i<7;i++)box(g,post,s*w*.34+i-3,y+1.62,d*.48,.15,1.22,.15);
+  }
+  for(let i=-2;i<=2;i++)box(g,0xf1ede3,i*3.25,y+.37*h,d*.406,3.15,1.52,.12);
+  box(g,wood,0,y+1.46,d*.46,5,.83,1.38);
+ }
+ if(shinto||style==='kumano'){
+  for(const s of signs)for(const t of signs)
+   beam(g,wood,9*s,h-5,t*6,9*s,h+3,-t*3,.49);
+  for(let j=-4;j<=4;j++)box(g,wood,j*1.8,h+.7,0,.65,.81,4.5);
+ }else if(style==='rope'){
+  for(let j=-8;j<=8;j++){
+   barrel(g,0xd4a85e,j*.98,d*.46,4.56+.03*j*j,1.13,1.49,1.18,8).rotation.z=pi*.37;
+   if(j%4===0)barrel(g,0xcca153,j*.98,d*.46,3+.03*j*j,.68,2,.36,8);
+  }
+ }else if(style==='suwa'){
+  for(const x of [-20,20])for(const z of [-15,15])barrel(g,wood,x,z,0,.81,18,.62,10);
+ }else if(style==='sengen'){
+  hall(g,0,0,14,17,14,10,vermilion,finish);
+ }else if(style==='kibitsu'){
+  for(const s of signs)roof(g,s*8,14,16*s,17,23,6,finish,.61);
+  roof(g,-28,4,12,6.9,64,2,finish);
+  for(let i=-2;i<=5;i++)box(g,wood,-28,2,i*8,.44,4,.44);
+ }else if(style==='nachi')pagoda(g,-28,7,30,3);
+ if(court){
+  for(const s of signs){
+   hall(g,28*s,11,0,8,50,7,post,finish);
+   roof(g,20*s,6,33,22,9,3,finish);
+   if(!low)for(let i=-2;i<=2;i++)barrel(g,gold,25*s,10+i*5,3.66,.48,1.21,.42,6);
+  }
+ }
+ if(style==='inari'){
+  const count=low?12:27;
+  for(let i=0;i<count;i++){
+   const start=g.children.length,t=i/(count-1),x=8*Math.sin(t*2*pi);
+   torii(g,0,0,5.2);
+   // Keep the centre of the winding tunnel over a paved strip.
+   box(g,stone,0,.19,0,5,.23,76/count);
+   const angle=Math.atan(1.47*Math.cos(t*2*pi));
+   turn(g,angle,start);
+   for(let j=start;j<g.children.length;j++)g.children[j].position.add(vec(x,0,16+34*t));
+  }
+ }else if(style==='gate'||style==='lacquer'||court||style==='ryukyu'){
+  gate(g,0,34,court?18:14,post,false);
+  if(style==='ryukyu')roof(g,0,13,34,17,10,3,finish);
+ }
+ if(sea){
+  box(g,0x367e8c,0,.13,50,50,.33,19);
+  for(const s of signs)for(let i=0;i<4;i++)canopy(g,0x605f56,s*(12+i*3),.26,45+(i%3)*4,3.2,1+i%3,3);
+ }
+ if(style==='rocks'){
+  canopy(g,0x645e54,-6,2.8,51,5.9,6,4.7);
+  canopy(g,0x635b50,6,1.6,51,3.45,3.43,3);
+  for(let j=0;j<14;j++)beam(g,0xd0ad64,j-7,4.9+(j-8)**2*.043,51,j-6,4.9+(j-7)**2*.043,51,.31);
+  torii(g,-6,51,3.8,wood,8.5);
+ }else torii(g,0,lakeside?51:48,style==='heian'?22:13,shinto?wood:hill?stone:post);
+ for(const s of signs)for(let j=0;j<(low?6:10);j++){
+  const x=j<7?37+Math.sin(q.id+j)*2.6:13+(j-7)*9;
+  const z=j<7?-25+11.5*j:style==='coast'||lakeside?-22:44;
+  pine(g,s*x,z,0,1.3+.68*Math.sin(q.id*3+j)**2);
+ }
+}
+
 export function drawLandmark(g,q,low){
  g.userData.low=low;
  const n=q.id-400;
- if(n===13)palace(g);
+ if(q.shrineStyle)shrine(g,q,low);
+ else if(n===13)palace(g);
  else if(n===53)rainbow(g,low);
  else if(n===54)odaiba(g,low);
+ else if(n===66)yasukuni(g,low);
  else if([4,8,14].includes(n))statue(g,n,q.h);
  else if([16,27,35,39,43].includes(n))waterfront(g,n);
  else if([5,12,18,30,31,36,45,47,49].includes(n))observation(g,n,q.h,low);
