@@ -146,6 +146,11 @@ export function createMiaowl(source,gradient,kind='full') {
       #include <opaque_fragment>
     `);
   };
+  return bindMiaowl(geometry,material,kind);
+}
+
+// The body and the flight feathers use the same bind pose for every bird.
+export function bindMiaowl(geometry,material,kind){
   const model=new T.SkinnedMesh(geometry,material);
   model.name='Miaowl-'+kind;
   model.castShadow=model.receiveShadow=true;
@@ -339,7 +344,8 @@ export function eyelidPose(face,caps){
 
 // Matched corneal caps sit on the face, following the head joint. Both
 // pupils use one shared, centered iris and the same upper-left catchlight.
-function addEyes(head,face){
+let sharedIris;
+function irisMaterial(){
   const c=document.createElement('canvas');c.width=c.height=192;
   const ctx=c.getContext('2d');
   ctx.translate(96,96);
@@ -360,7 +366,10 @@ function addEyes(head,face){
   ellipse(-26,-33,18,19,'#fffff8');
   ellipse(23,33,7,8,'#fff7d5');
   const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;
-  const mat=new T.MeshBasicMaterial({map:tex,toneMapped:false});
+  return new T.MeshBasicMaterial({map:tex,toneMapped:false});
+}
+function addEyes(head,face){
+  const mat=sharedIris??=irisMaterial();
   const pairs=[];
   for(const side of [-1,1]){
     const v=[],uv=[],ids=[],steps=36;

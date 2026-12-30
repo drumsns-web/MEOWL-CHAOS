@@ -1,6 +1,7 @@
 import {createMiaowl,pose} from './miaowl-rig.mjs';
 import {logical,keyName,setupKeys,showControls,mouseAction,inputName,mousePilot,flipCamera,pirateRaids,japanObjects} from './bindings.mjs';
 import {meadowCat} from './meadow-cat.mjs';
+import {realFlock,restorePirates} from './real-flock.mjs';
 import {selectJapan} from './valley.mjs';
 import {makeJapan,mobileJapan} from './japan.mjs';
 import {Roam,safeView} from './roam.mjs';
@@ -183,7 +184,13 @@ const shadow=mesh(new THREE.CircleGeometry(.68,30),new THREE.MeshBasicMaterial({
 // Keep the title scenery visible until the selected character is ready.
 actor.visible=shadow.visible=false;
 $('play').disabled=$('soar').disabled=true;
-let anime=null,chosen='anime';
+let anime=null,chosen='anime',realCrew;
+function dressFlock(){
+ if(chosen==='real')realCrew??=realFlock(miaowl,wings,software,mobileGraphics);
+ else if(realCrew)restorePirates(valley);
+ const make=chosen==='real'?realCrew.companion:anime?.companion;
+ for(const pal of valley.nest.estate.flock)pal.dress(make,software);
+}
 // Keep the same controls and model availability when the overlay is rebuilt.
 const lookSelector=$('looks');
 try{if(localStorage.getItem('miaowl-look')==='real')chosen='real'}catch{}
@@ -195,7 +202,7 @@ function chooseLook(value,save=true){
  if(miaowl)miaowl.visible=value==='real';
  if(wings)wings.visible=value==='real';
  if(anime)anime.root.visible=value==='anime';
- if(save&&free&&valley)valley.bindClaws();
+ if(save&&free&&valley){dressFlock();valley.bindClaws()}
  for(const b of document.querySelectorAll('[data-look]'))b.setAttribute('aria-pressed',String(b.dataset.look===value));
 }
 async function loadActor(){
@@ -525,7 +532,7 @@ function startFlight(event){
   const id=event?.currentTarget?.id;
   if(id==='japan'){selectJapan(makeJapan(japanObjects));document.body.classList.add('japan')}
   valley=new Roam(software,sfx,setToast,npcs,id==='stroll'||id==='japan');
-  if(anime)for(const pal of valley.nest.estate.flock)pal.dress(anime.companion,software);
+  dressFlock();
  }
  if(camera.view?.enabled)camera.clearViewOffset();
  free=true;status='playing';elapsed=0;
@@ -960,6 +967,7 @@ function renderLoop(){
        safeView(camera,valley.p,valley.nest.estate.dock,valley.world.groundAt);
      if(navigating)valley.refreshAtlas(dt);
      valley.guard.update(dt,key);
+     if(chosen==='real')realCrew.update(valley,camera);
      valley.rescue.display();
      sfx.tickPA();
      valley.shipAudio(camera);

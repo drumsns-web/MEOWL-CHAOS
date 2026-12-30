@@ -8,7 +8,7 @@ const v=(...args)=>new T.Vector3(...args);
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const aim=(from,to)=>Math.atan2(to.x-from.x,to.z-from.z);
 function pair(parent,source,i){
- const {cat,wings}=rogue(parent,i?0x8150cb:0xd33150,i?0x8e674d:0x47415a);
+ const {cat,wings,outfit}=rogue(parent,i?0x8150cb:0xd33150,i?0x8e674d:0x47415a);
  cat.scale.setScalar(.68);
  const {net}=captureGear(parent);
  const officer=resident(source,parent,{trade:'police',hat:'police',voice:i?'woman':'man',color:0x245694});
@@ -23,7 +23,7 @@ function pair(parent,source,i){
  ball(ink,0xcbafff,-.073,.096,.124,.056);
  for(let j=1;j<=3;j++)ball(ink,0x9446cd,0,0,-.26*j,.15-.03*j);
  bake(ink,true);
- return {cat,wings,net,officer,shield,ink,i};
+ return {cat,wings,outfit,net,officer,shield,ink,i};
 }
 
 // The two officers share the real villagers' positions. No distant NPCs or

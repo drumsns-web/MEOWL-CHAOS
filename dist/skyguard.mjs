@@ -602,7 +602,7 @@ export function installGuard(ship,craft='balloon'){
 
 // A different scarf, ear pattern and airship livery for each raider.
 export function rogue(parent,color,coat){
- const cat=group(parent),body=group(cat);
+ const cat=group(parent),simple=group(cat),body=group(simple);
  ball(body,coat,0,.63,0,.54,.66,.48);
  ball(body,cream,0,.54,.15,.47,.48,.39);
  ball(body,color,0,1,0,.61,.17,.56);
@@ -626,11 +626,11 @@ export function rogue(parent,color,coat){
  box(body,brass,-.287,1.49,.784,.23,.038,.02,-.72);
  bake(body,true);
  const wings=[-1,1].map(s=>{
-  const w=group(cat);w.position.set(s*.39,.89,-.13);
+  const w=group(simple);w.position.set(s*.39,.89,-.13);
   for(let i=0;i<6;i++)ball(w,i===0?color:coat,s*(.92-.091*i),.27-i*.12,0,.89-i*.082,.148,.154,s*(.28-.13*i));
   bake(w,true);return w;
  });
- return {cat,wings};
+ return {cat,wings,outfit:{simple,color,coat}};
 }
 // Reuse the crew and all effects across raids. The pirate escapes with
 // the same scarf, wings and markings that were visible on deck.
@@ -935,7 +935,7 @@ export function pirateShip(parent,i,owned=false){
  const burst=pirateBurst(parent),ink=group(parent);
  ball(ink,0x813598,0,0,0,.34);ball(ink,0xcabaff,0,.1,.2,.145);
  bake(ink,true);ink.visible=false;
- const {cat,wings}=rogue(pilot,color,coat);
+ const {cat,wings,outfit}=rogue(pilot,color,coat);
  cat.scale.setScalar(.93);
  const other=group(root),post=group(other);
  post.position.set(-1.16,deckY,3.38);
@@ -943,7 +943,7 @@ export function pirateShip(parent,i,owned=false){
  mate.cat.scale.setScalar(.81);
  const secondNet=net.clone();root.add(secondNet);
  for(const w of [...wings,...mate.wings])w.scale.setScalar(.59);
- return {root,frame,gun,flare,ink,burst,wings,cat,i,pilot,net,flag,doors,mate,secondNet,wheel:interior.wheel};
+ return {root,frame,gun,flare,ink,burst,wings,cat,outfit,i,pilot,net,flag,doors,mate,secondNet,wheel:interior.wheel};
 }
 function pack(parent){
  const bag=group(parent),metal=group(bag);

@@ -1234,8 +1234,8 @@ export function palContact(from,to,q){
  }
  return low<high?low:1;
 }
-// Cheap silhouette for distant birds and for sessions where the anime GLB
-// couldn't load. Keep the same contacts and flight state at both distances.
+// Cheap silhouette for distant birds and for missing character assets.
+// Keep the same contacts and flight state at both distances.
 const palHeadY=1.045;
 const palFeather=new T.SphereGeometry(1,6,5).rotateZ(Math.PI/2);
 function friend(scene,i){
@@ -1271,11 +1271,18 @@ function friend(scene,i){
  const love=group(root);
  for(const s of [-1,1])shape(love,orb,rose,.065*s,0,0,.102,.162,.07,-s*.67);
  bake(love);
+ const outfits=new Map();
  let cat,rangeLimit=19;
  function dress(make,soft){
-  cat=make(palette);root.add(cat.root);
-  rangeLimit=soft?8:19;
-  far.visible=false;
+  if(cat)cat.root.visible=false;
+  cat=outfits.get(make);
+  if(make&&!cat){
+   cat=make(palette);
+   outfits.set(make,cat);root.add(cat.root);
+  }
+  rangeLimit=cat?.range??(soft?8:19);
+  far.visible=!cat;
+  if(cat)cat.root.visible=true;
  }
  function animate(range,time,phase,fold,asleep,stride=0,glide=0,seated=0){
   if(!cat)return;
@@ -1284,12 +1291,14 @@ function friend(scene,i){
   if(far.visible)return;
   const flight=1-fold;
   cat.pose({time:time+1.85*i,phase,stride,flight,glide,flap:phase,bank:0,
-   dive:0,action:0,menu:false,look:head.rotation.y,asleep,seated});
+   dive:0,action:0,land:0,menu:false,look:head.rotation.y,asleep,seated});
   const {Head,Chest}=cat.bones;
   Head.rotation.x+=head.rotation.x;
   Head.rotation.z+=head.rotation.z;
-  Chest.scale.y=asleep?.84:1;
-  Chest.position.y=1.28*Chest.scale.y;
+  if(Chest){
+   Chest.scale.y=asleep?.84:1;
+   Chest.position.y=1.28*Chest.scale.y;
+  }
  }
  return {root,body,head,eyes,love,wings,dress,animate,i};
 }
